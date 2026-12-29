@@ -16,6 +16,7 @@
     <h1>Track your order</h1>
     <form id="find" class="find">
       <label>Order ID<input id="oid" required maxlength="16" placeholder="TSK_2912_001" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+      <label>Last 4 digits of your mobile number<input id="digits" required inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234" title="4 digits" autocomplete="off" /></label>
       <button class="btn btn--main" type="submit">Track</button>
     </form>
     <p class="recent" id="recent" hidden></p>
@@ -28,7 +29,7 @@
       <div class="upi" id="later" hidden>
         <h3 id="laterTitle"></h3>
         <p id="laterText"></p>
-        <button class="btn btn--line" id="payEarly" type="button">Pay by UPI now instead</button>
+        <button class="btn btn--line" id="payNow" type="button">Pay by UPI now instead</button>
       </div>
       <div class="upi" id="upi" hidden>
         <h3>Pay by UPI</h3>
@@ -37,7 +38,9 @@
         <div id="qr"></div>
         <p>UPI ID: <b data-show="upiId"></b></p>
         <div class="actions"><a class="btn btn--line" id="upiLink">Open UPI app</a><button class="btn btn--line" id="copyUpi" type="button">Copy UPI ID</button></div>
+        <button class="btn btn--line" id="payDoor" type="button">Pay on delivery instead</button>
       </div>
+      <p class="error" id="payError" role="alert" hidden></p>
       <ul class="lines lines--two" id="items"></ul>
       <p class="total"><span>Total</span><b id="total"></b></p>
       <a class="btn btn--line" id="ask" target="_blank" rel="noopener">Ask about this order on WhatsApp</a>

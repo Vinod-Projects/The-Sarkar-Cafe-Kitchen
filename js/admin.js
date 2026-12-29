@@ -13,7 +13,7 @@
   };
   const DO = { confirmed: 'Confirm order', preparing: 'Start preparing', ready: 'Mark', done: 'Mark' };
 
-  const message = o => `Hello ${o.name}, your order ${o.id}: ${stepName(o.status, o.mode)}.${o.total != null ? ` Total ${rs(o.total)}.` : ''} Track it here: ${location.origin}/track?id=${o.id}`;
+  const message = o => `Hello ${o.name}, your order ${o.id}: ${stepName(o.status, o.mode)}.${o.total != null ? ` Total ${rs(o.total)}.` : ''} Track it here: ${location.origin}${trackUrl(o.id, last4(o.phone))}`;
   const card = o => {
     const next = STEPS[STEPS.indexOf(o.status) + 1], open = !['done', 'cancelled'].includes(o.status);
     const act = next && (DO[next] === 'Mark' ? 'Mark ' + stepName(next, o.mode).toLowerCase() : DO[next]);

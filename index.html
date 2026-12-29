@@ -147,10 +147,12 @@
       <p>Send it to us on WhatsApp so we can confirm it with you.</p>
       <a class="btn btn--main" id="placedWa" target="_blank" rel="noopener">Send on WhatsApp</a>
       <a class="btn btn--line" id="placedTrack">Track this order</a>
+      <button class="btn btn--line" id="moreItems" type="button">Back to menu to add more items</button>
+      <p class="hint">Anything you add now is placed as a new order with its own ID.</p>
       <div class="upi" id="later" hidden>
         <h3 id="laterTitle"></h3>
         <p id="laterText"></p>
-        <button class="btn btn--line" id="payEarly" type="button">Pay by UPI now instead</button>
+        <button class="btn btn--line" id="payNow" type="button">Pay by UPI now instead</button>
       </div>
       <div class="upi" id="upi" hidden>
         <h3>Pay by UPI</h3>
@@ -159,7 +161,9 @@
         <div id="qr"></div>
         <p>UPI ID: <b data-show="upiId"></b></p>
         <div class="actions"><a class="btn btn--line" id="upiLink">Open UPI app</a><button class="btn btn--line" id="copyUpi" type="button">Copy UPI ID</button></div>
+        <button class="btn btn--line" id="payDoor" type="button">Pay on delivery instead</button>
       </div>
+      <p class="error" id="payError" role="alert" hidden></p>
     </div>
     <p id="empty">Your cart is empty. Add a dish from the menu to start.</p>
     <form id="checkout" class="form">

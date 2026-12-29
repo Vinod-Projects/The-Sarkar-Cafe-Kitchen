@@ -20,7 +20,8 @@ Restart the server after editing either file, because it checks prices itself.
 Placing an order saves it and gives the customer an ID such as `TSK_2912_001`: day, month, then that day's order number. They then send it on WhatsApp.
 Customers choose to pay now by UPI, or on delivery or at pickup. The site cannot see payments, so check your UPI app.
 In the admin panel you confirm the final amount and move the order along; the tracking page updates every 15 seconds.
-Anyone with an order ID can see its dishes, total and status, but not the name, phone or address.
+Tracking needs the order ID and the last 4 digits of the customer's mobile number. Links from the site and the admin panel include both.
+The tracking page shows the dishes, total and status, never the name, full number or address.
 
 **Active now** lists open orders and refreshes every 10 seconds. **By date** lists every order day by day with totals.
 

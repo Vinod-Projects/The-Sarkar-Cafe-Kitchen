@@ -128,6 +128,7 @@ textarea{resize:vertical}::placeholder{color:var(--soft);opacity:1}
 .placed{display:grid;gap:14px}.placed .orderid{font-size:2.8rem!important}
 .page{padding:48px 0 96px}.page h1{font-size:clamp(2.4rem,6vw,3.4rem)}.narrow{max-width:620px}
 .find{display:flex;gap:12px;align-items:flex-end;margin:24px 0 12px}.find label{flex:1;font-weight:500}.find input{text-transform:uppercase;margin-top:5px}.find .btn{min-height:46px}
+@media(max-width:640px){.find{flex-direction:column;align-items:stretch}}
 .recent{display:flex;flex-wrap:wrap;gap:2px 16px;margin-bottom:12px}
 .ticket{display:grid;gap:14px;align-content:start;background:var(--deep);border:1px solid var(--rule);border-radius:6px;padding:22px}
 .now{font-weight:600;font-size:1.2rem}

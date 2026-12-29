@@ -97,6 +97,7 @@
 
   $$('[data-open-cart]').forEach(b => b.addEventListener('click', () => { if (summary().count) $('#placed').hidden = true; if ($('#placed').hidden) $('#cartTitle').textContent = 'Your cart'; dlg.showModal(); }));
   $('#closeCart').addEventListener('click', () => dlg.close());
+  $('#moreItems').addEventListener('click', () => { dlg.close(); $('#menu').scrollIntoView(); });
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   $('#clear').addEventListener('click', () => { cart = {}; render(); $('#closeCart').focus(); });
 
@@ -114,11 +115,11 @@
   const orderText = (o, f) => [
     `*${o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
     ...o.items.map(l => `${l.qty} x ${l.name}: ${l.price == null ? 'price?' : rs(l.price * l.qty)}`), '',
-    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(f.pay, o.mode)}`,
+    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(o.pay || f.pay, o.mode)}`,
     ...(o.mode === 'Delivery' && C.freeDeliveryFrom ? [`Delivery: ${o.subtotal >= C.freeDeliveryFrom ? 'free' : 'charge to be confirmed'}`] : []),
     o.mode === 'Delivery' ? `Address: ${f.address}` : `Pickup time: ${f.time}`,
     ...(f.note ? [`Note: ${f.note}`] : []),
-    ...(o.id ? ['', `Track: ${location.origin}/track?id=${o.id}`] : [])
+    ...(o.id ? ['', `Track: ${location.origin}${trackUrl(o.id, last4(f.phone))}`] : [])
   ].join('\n');
   const fail = msg => { $('#errorText').textContent = msg; $('#formError').hidden = false; $('#formError').scrollIntoView({ block: 'nearest' }); };
 
@@ -133,10 +134,11 @@
     btn.disabled = true; btn.textContent = 'Placing your order';
     try {
       const o = await api('/orders', 'POST', { ...f, key, items: s.lines.map(l => ({ id: l.id, qty: l.qty })) });
-      saveOrder(o.id);
+      saveOrder(o.id); saveDigits(o.id, last4(f.phone));
       $('#placedId').textContent = o.id;
-      $('#placedWa').href = waLink(orderText(o, f));
-      $('#placedTrack').href = '/track?id=' + o.id; pay(o);
+      const placedWa = o => { $('#placedWa').href = waLink(orderText(o, f)); };
+      placedWa(o);
+      $('#placedTrack').href = trackUrl(o.id, last4(f.phone)); pay(o, last4(f.phone), placedWa);
       $('#placed').hidden = false; $('#cartTitle').textContent = 'Order placed';
       cart = {}; render(); dlg.scrollTop = 0; $('#placedWa').focus();
     } catch (err) {

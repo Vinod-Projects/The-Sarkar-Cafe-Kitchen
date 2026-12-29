@@ -31,6 +31,7 @@ const q = {
   between: db.prepare('SELECT * FROM orders WHERE created>=? AND created<? ORDER BY created DESC'),
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
+  setPay: db.prepare('UPDATE orders SET pay=? WHERE id=?'),
   set: db.prepare('UPDATE orders SET status=?, times=?, total=? WHERE id=?')
 };
 const STATUSES = ['received', 'confirmed', 'preparing', 'ready', 'done'];
@@ -50,7 +51,7 @@ function newId(now) {
   return prefix + String((q.lastNo.get(prefix + '*').n || 0) + 1).padStart(3, '0');
 }
 
-/* What a customer can see with the order ID: no name, phone or address. */
+/* What a customer can see with the order ID and the last 4 digits of their number: no name, phone or address. */
 const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay });
 const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
 
@@ -131,15 +132,32 @@ async function body(req) {
   return b;
 }
 
+/* IDs are easy to guess, so a customer also needs the last 4 digits of their mobile number.
+   A wrong ID and wrong digits look the same from outside. */
+function customerOrder(ip, rawId, url) {
+  const id = rawId.toUpperCase(), digits = url.searchParams.get('m') || '', o = q.get.get(id), k = 'digits' + id + ' ', h = hits.get(k + ip);
+  if (!/^\d{4}$/.test(digits)) throw new Bad(400, 'Enter the last 4 digits of the mobile number used for this order.');
+  if (h && h.n >= 10 && h.until > Date.now()) throw new Bad(429, 'Too many tries. Please wait 15 minutes, or ask us on WhatsApp.');
+  if (!o || o.phone.slice(-4) !== digits) { limit(k, ip, 10, 15); throw new Bad(404, 'We could not find an order with that ID and those 4 digits. Check both and try again.'); }
+  return o;
+}
+
 async function api(req, res, url) {
   const ip = (PROXY && req.headers['x-real-ip']) || req.socket.remoteAddress, at = `${req.method} ${url.pathname}`;
   let m;
   if (at === 'POST /api/orders') { limit('order', ip, 30, 10); return [201, createOrder(await body(req))]; }
   if ((m = /^GET \/api\/orders\/([\w-]{1,20})$/.exec(at))) {
     limit('track', ip, 120, 1);
-    const o = q.get.get(m[1].toUpperCase());
-    if (!o) throw new Bad(404, 'We could not find that order ID. Check it and try again.');
+    const o = customerOrder(ip, m[1], url);
     return [200, forCustomer(o)];
+  }
+  if ((m = /^POST \/api\/orders\/([\w-]{1,20})\/pay$/.exec(at))) {
+    limit('pay', ip, 60, 10);
+    const o = customerOrder(ip, m[1], url), { pay } = await body(req);
+    if (!['now', 'later'].includes(pay)) throw new Bad(400, 'Choose how you want to pay.');
+    if (['done', 'cancelled'].includes(q.get.get(o.id).status)) throw new Bad(400, 'This order is already closed.');
+    q.setPay.run(pay, o.id);
+    return [200, forCustomer(q.get.get(o.id))];
   }
   if (at === 'POST /api/admin/login') {
     limit('login', ip, 10, 15);
