@@ -20,7 +20,8 @@ window.SARKAR = {
   deliveryNote: 'We deliver within 2 km of the cafe. Farther away? Choose takeaway, or ask about a bulk order.',
   bulkNote: 'We deliver bulk orders all over Hyderabad.',
 
-  feedbackUrl: 'https://feedback.vjsolutions.tech/f/k3rL9GCAIb',  // FeedbackHub form; '' hides every feedback link
+  // FeedbackHub forms: the anniversary and New Year one until the end of 1 January 2027 (Indian time), then the general one. '' hides every feedback link
+  feedbackUrl: Date.now() < Date.parse('2027-01-02T00:00:00+05:30') ? 'https://feedback.vjsolutions.tech/f/k3rL9GCAIb' : 'https://feedback.vjsolutions.tech/f/4GKA_bkV0o',
   instagram: '',
   fssai: ''
 };
