@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS orders_created ON orders (created);`);
 // pay: 'now' = by UPI, 'later' = on delivery or at pickup. Added after the first orders, which have ''.
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
+// edited: when the customer last changed the order, '' = never
+if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'edited')) db.exec("ALTER TABLE orders ADD COLUMN edited TEXT NOT NULL DEFAULT ''");
 const q = {
   add: db.prepare('INSERT INTO orders (id,client_key,created,mode,status,times,items,subtotal,total,name,phone,address,pickup,note,pay) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
   get: db.prepare('SELECT * FROM orders WHERE id=?'),
@@ -31,6 +33,7 @@ const q = {
   between: db.prepare('SELECT * FROM orders WHERE created>=? AND created<? ORDER BY created DESC'),
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
+  change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, edited=? WHERE id=?'),
   setPay: db.prepare('UPDATE orders SET pay=? WHERE id=?'),
   set: db.prepare('UPDATE orders SET status=?, times=?, total=? WHERE id=?')
 };
@@ -51,14 +54,12 @@ function newId(now) {
   return prefix + String((q.lastNo.get(prefix + '*').n || 0) + 1).padStart(3, '0');
 }
 
-/* What a customer can see with the order ID and the last 4 digits of their number: no name, phone or address. */
-const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay });
+/* What a customer can see with the order ID: no name, phone or address. */
+const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay, edited: o.edited });
 const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
 
-function createOrder(b) {
-  const key = text(b.key, 64, 'the order key', true);
-  const seen = q.byKey.get(key);           // the same submission sent twice
-  if (seen) return forCustomer(seen);
+/* Checks what the customer sent, for a new order or a change to one. Prices come from the menu, never from the browser. */
+function readOrder(b) {
   const DISHES = dishes();
   if (!Array.isArray(b.items) || !b.items.length || b.items.length > DISHES.size) throw new Bad(400, 'Your cart is empty.');
   const used = new Set();
@@ -77,16 +78,38 @@ function createOrder(b) {
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Bad(400, 'Enter a 10-digit mobile number.');
   const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
   if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
-  const now = new Date().toISOString();
-  const id = newId(now);
-  q.add.run(id, key, now, b.mode, 'received', JSON.stringify({ received: now }), JSON.stringify(items), subtotal, unpriced ? null : subtotal,
-    text(b.name, 80, 'your name', true), phone, delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'), pay);
+  return [JSON.stringify(items), subtotal, unpriced ? null : subtotal, text(b.name, 80, 'your name', true), phone,
+    delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'), pay];
+}
+
+function createOrder(b) {
+  const key = text(b.key, 64, 'the order key', true);
+  const seen = q.byKey.get(key);           // the same submission sent twice
+  if (seen) return forCustomer(seen);
+  const fields = readOrder(b), now = new Date().toISOString(), id = newId(now);
+  q.add.run(id, key, now, b.mode, 'received', JSON.stringify({ received: now }), ...fields);
   return forCustomer(q.get.get(id));
+}
+
+// IDs are easy to guess, so only the device that placed the order, which has its random key, may change it
+function ownOrder(id, key) {
+  const o = customerOrder(id);
+  if (!crypto.timingSafeEqual(hash(String(key)), hash(o.client_key))) throw new Bad(403, 'Only the phone that placed this order can change this. Ask us on WhatsApp.');
+  return o;
+}
+
+/* The customer adds or removes dishes. Allowed until the cafe confirms the order. */
+function changeOrder(id, b) {
+  const o = ownOrder(id, b.key);
+  if (o.status !== 'received') throw new Bad(409, `We have already confirmed or closed order ${o.id}, so it cannot be changed here. Ask us on WhatsApp.`);
+  q.change.run(b.mode, ...readOrder(b), new Date().toISOString(), o.id);
+  return forCustomer(q.get.get(o.id));
 }
 
 function updateOrder(id, b) {
   const o = q.get.get(id);
   if (!o) throw new Bad(404, 'No such order.');
+  if (o.status === 'received' && b.edited !== undefined && b.edited !== o.edited) throw new Bad(409, 'The customer has just changed this order. Check the new dishes and amount, then try again.');
   const status = b.status ?? o.status, total = b.total ?? o.total;
   if (![...STATUSES, 'cancelled'].includes(status)) throw new Bad(400, 'Unknown status.');
   if (total != null && (!Number.isInteger(total) || total < 0 || total > 1e6)) throw new Bad(400, 'Enter the amount in whole rupees.');
@@ -132,15 +155,11 @@ async function body(req) {
   return b;
 }
 
-/* IDs are easy to guess, so a customer also needs the last 4 digits of their mobile number.
-   A wrong ID and wrong digits look the same from outside. */
-function customerOrder(ip, rawId, url) {
-  const id = rawId.toUpperCase(), digits = url.searchParams.get('m') || '', o = q.get.get(id), k = 'digits' + id + ' ', h = hits.get(k + ip);
-  if (!/^\d{4}$/.test(digits)) throw new Bad(400, 'Enter the last 4 digits of the mobile number used for this order.');
-  if (h && h.n >= 10 && h.until > Date.now()) throw new Bad(429, 'Too many tries. Please wait 15 minutes, or ask us on WhatsApp.');
-  if (!o || o.phone.slice(-4) !== digits) { limit(k, ip, 10, 15); throw new Bad(404, 'We could not find an order with that ID and those 4 digits. Check both and try again.'); }
+const customerOrder = id => {
+  const o = q.get.get(id.toUpperCase());
+  if (!o) throw new Bad(404, 'We could not find that order ID. Check it and try again.');
   return o;
-}
+};
 
 async function api(req, res, url) {
   const ip = (PROXY && req.headers['x-real-ip']) || req.socket.remoteAddress, at = `${req.method} ${url.pathname}`;
@@ -148,14 +167,15 @@ async function api(req, res, url) {
   if (at === 'POST /api/orders') { limit('order', ip, 30, 10); return [201, createOrder(await body(req))]; }
   if ((m = /^GET \/api\/orders\/([\w-]{1,20})$/.exec(at))) {
     limit('track', ip, 120, 1);
-    const o = customerOrder(ip, m[1], url);
+    const o = customerOrder(m[1]);
     return [200, forCustomer(o)];
   }
+  if ((m = /^POST \/api\/orders\/([\w-]{1,20})\/change$/.exec(at))) { limit('order', ip, 30, 10); return [200, changeOrder(m[1], await body(req))]; }
   if ((m = /^POST \/api\/orders\/([\w-]{1,20})\/pay$/.exec(at))) {
     limit('pay', ip, 60, 10);
-    const o = customerOrder(ip, m[1], url), { pay } = await body(req);
+    const { pay, key } = await body(req), o = ownOrder(m[1], key);
     if (!['now', 'later'].includes(pay)) throw new Bad(400, 'Choose how you want to pay.');
-    if (['done', 'cancelled'].includes(q.get.get(o.id).status)) throw new Bad(400, 'This order is already closed.');
+    if (['done', 'cancelled'].includes(o.status)) throw new Bad(400, 'This order is already closed.');
     q.setPay.run(pay, o.id);
     return [200, forCustomer(q.get.get(o.id))];
   }

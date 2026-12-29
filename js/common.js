@@ -27,12 +27,13 @@ const payName = (p, mode) => p === 'later' ? (mode === 'Delivery' ? 'Pay on deli
 
 /* Pay by UPI, on the order placed screen and the tracking page. Shown from the moment an order is placed,
    if config.js has a UPI ID and every dish has a price. Hidden once the order is completed or cancelled.
-   Orders to be paid on delivery or at pickup show that instead. The customer can switch between the two; the choice is saved. */
+   Orders to be paid on delivery or at pickup show that instead. The phone that placed the order can switch between the two; the choice is saved. */
 let payLink = '';
-function pay(o, digits, changed) {
+function pay(o, changed) {
+  const key = savedKeys()[o.id];
   const choose = (to, focus) => async e => {
     const b = e.currentTarget; b.disabled = true; $('#payError').hidden = true;
-    try { const n = await api(`/orders/${o.id}/pay?m=${digits}`, 'POST', { pay: to }); pay(n, digits, changed); changed?.(n); $(focus).focus(); }
+    try { const n = await api(`/orders/${o.id}/pay`, 'POST', { pay: to, key }); pay(n, changed); changed?.(n); $(focus).focus(); }
     catch (err) { $('#payError').textContent = err.message; $('#payError').hidden = false; }
     b.disabled = false;
   };
@@ -42,12 +43,13 @@ function pay(o, digits, changed) {
   if (later) {
     $('#laterTitle').textContent = payName('later', o.mode);
     $('#laterText').textContent = (o.total > 0 ? `Pay ${rs(o.total)}${plus ? ' plus the delivery charge' : ''}` : 'Pay') + (o.mode === 'Delivery' ? ' at your door, in cash or by UPI.' : ' when you collect your order, in cash or by UPI.');
-    $('#payNow').hidden = !upi; $('#payNow').onclick = choose('now', '#payDoor');
+    $('#payNow').hidden = !upi || !key; $('#payNow').onclick = choose('now', '#payDoor');
   }
   $('#upi').hidden = !show; if (!show) return;
-  $('#payDoor').textContent = payName('later', o.mode) + ' instead'; $('#payDoor').onclick = choose('later', '#payNow');
+  $('#payDoor').hidden = !key; $('#payDoor').textContent = payName('later', o.mode) + ' instead'; $('#payDoor').onclick = choose('later', '#payNow');
   const extra = o.total - o.subtotal, early = o.status === 'received';
-  $('#payNote').textContent = plus ? 'This does not include delivery. We will tell you the delivery charge on WhatsApp.'
+  $('#payNote').textContent = o.edited ? `You changed this order. If you already paid, send only the difference. Paid too much? Ask us on WhatsApp.${plus ? ' This does not include delivery.' : ''}`
+    : plus ? 'This does not include delivery. We will tell you the delivery charge on WhatsApp.'
     : !early && extra > 0 && o.subtotal > 0 ? `The total is now ${rs(o.total)}. If you already paid ${rs(o.subtotal)}, send only ${rs(extra)} more to the UPI ID below.`
     : 'Already paid? You do not need to pay again.';
   const link = `upi://pay?pa=${C.upiId}${C.upiName ? `&pn=${encodeURIComponent(C.upiName)}` : ''}&am=${o.total}&cu=INR&tn=${encodeURIComponent('Order ' + o.id)}`;
@@ -61,11 +63,9 @@ $('#copyUpi')?.addEventListener('click', async e => {
   try { await navigator.clipboard.writeText(C.upiId); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed, use the ID above'; }
 });
 
-/* the last 4 digits of the mobile number open an order; remembered on the device that placed it */
-const last4 = phone => String(phone).replace(/\D/g, '').slice(-4);
-const trackUrl = (id, digits) => `/track?id=${id}${digits ? '&m=' + digits : ''}`;
-const savedDigits = () => { try { return JSON.parse(localStorage.getItem('sarkar-digits')) || {}; } catch { return {}; } };
-const saveDigits = (id, digits) => { try { const v = savedDigits(), keep = myOrders(); v[id] = digits; localStorage.setItem('sarkar-digits', JSON.stringify(Object.fromEntries(Object.entries(v).filter(([k]) => keep.includes(k))))); } catch { /* private mode */ } };
+/* each order's random key stays on the device that placed it, and lets that device change how to pay */
+const savedKeys = () => { try { return JSON.parse(localStorage.getItem('sarkar-keys')) || {}; } catch { return {}; } };
+const saveKey = (id, key) => { try { const keep = myOrders(); localStorage.setItem('sarkar-keys', JSON.stringify(Object.fromEntries(Object.entries({ ...savedKeys(), [id]: key }).filter(([k]) => keep.includes(k))))); } catch { /* private mode */ } };
 
 /* show the free delivery line wherever it is mentioned */
 $$('[data-free]').forEach(e => { e.hidden = !C.freeDeliveryFrom; e.textContent = `Free delivery within ${C.deliveryKm} km on orders of ${rs(C.freeDeliveryFrom)} or more.`; });

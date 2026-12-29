@@ -19,6 +19,13 @@
     const subtotal = lines.reduce((n, l) => n + (l.price || 0) * l.qty, 0), unpriced = lines.some(l => l.price == null);
     return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, total: unpriced ? null : subtotal };
   };
+  // Set while the customer changes an order they have placed: its ID. Kept over a page refresh, like the cart.
+  const EDIT = 'sarkar-editing';
+  let editing = '', last = null;
+  try { editing = localStorage.getItem(EDIT) || ''; } catch { /* private mode */ }
+  if (!savedKeys()[editing]) editing = '';
+  const setEditing = id => { editing = id; try { if (id) localStorage.setItem(EDIT, id); else localStorage.removeItem(EDIT); } catch { /* private mode */ } };
+  const cartTitle = () => editing ? 'Change your order' : 'Your cart';
   // One key per version of the order, so a retry on a bad connection cannot place it twice.
   let key; const newKey = () => { key = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'); };
 
@@ -81,6 +88,8 @@
     document.body.classList.toggle('has-bar', s.count > 0);
     $('#barText').textContent = `${s.count} ${s.count === 1 ? 'item' : 'items'}, ${totalText(s)}`;
     $('#empty').hidden = s.count > 0 || !$('#placed').hidden; $('#checkout').hidden = !s.count;
+    $('#editing').hidden = !editing || !$('#placed').hidden; $('#editId').textContent = editing;
+    $('#clear').hidden = !!editing; $('#place').textContent = editing ? 'Update order' : 'Place order';
     $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}</span>${controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
     $('#total').textContent = totalText(s); $('#priceNote').hidden = !s.unpriced;
     $('#formError').hidden = true;
@@ -95,9 +104,36 @@
     if (b) change(b.dataset.id, +b.dataset.d, b.closest('#cart, #offers, #list'));
   });
 
-  $$('[data-open-cart]').forEach(b => b.addEventListener('click', () => { if (summary().count) $('#placed').hidden = true; if ($('#placed').hidden) $('#cartTitle').textContent = 'Your cart'; dlg.showModal(); }));
+  $$('[data-open-cart]').forEach(b => b.addEventListener('click', () => { if (summary().count || editing) { $('#placed').hidden = true; render(); } if ($('#placed').hidden) $('#cartTitle').textContent = cartTitle(); dlg.showModal(); }));
   $('#closeCart').addEventListener('click', () => dlg.close());
-  $('#moreItems').addEventListener('click', () => { dlg.close(); $('#menu').scrollIntoView(); });
+  const toMenu = () => { dlg.close(); $('#menu').scrollIntoView(); };   // the cart is kept
+  $('#editItems').addEventListener('click', toMenu);
+  // From the order placed screen, the same dishes go back in the cart and the order is changed, not placed twice.
+  // Once the cafe has confirmed it, new dishes have to be a separate order.
+  const canEdit = on => {
+    $('#moreItems').textContent = on ? 'Back to menu to add more items' : 'Start a new order';
+    $('#moreHint').textContent = on ? 'Your items stay in the cart. You can change this order until we confirm it.' : 'We have confirmed this order, so new items will be a separate order.';
+    if (!on) last = null;
+  };
+  $('#moreItems').addEventListener('click', async e => {
+    if (last) {
+      const b = e.currentTarget, was = last; b.disabled = true;
+      const o = await api('/orders/' + was.id).catch(() => null);   // offline: the server checks again on saving
+      b.disabled = false;
+      if (o && o.status !== 'received') return canEdit(false);
+      if (o) form.elements.pay.value = o.pay;
+      cart = { ...was.cart }; setEditing(was.id); $('#placed').hidden = true; render();
+    }
+    toMenu();
+  });
+  const stopEdit = () => {   // back to the order placed screen, unless the page was refreshed since
+    setEditing(''); cart = {}; $('#placed').hidden = !last; render(); $('#cartTitle').textContent = last ? 'Order placed' : cartTitle();
+  };
+  $('#stopEdit').addEventListener('click', () => { stopEdit(); $('#closeCart').focus(); });
+  if (editing) api('/orders/' + editing).then(o => {
+    if (o.status !== 'received') return stopEdit();
+    form.elements.mode.value = o.mode; form.elements.pay.value = o.pay || 'now'; form.elements.time.value = o.pickup; setMode();
+  }).catch(() => {});
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   $('#clear').addEventListener('click', () => { cart = {}; render(); $('#closeCart').focus(); });
 
@@ -113,13 +149,13 @@
   form.addEventListener('input', newKey);
 
   const orderText = (o, f) => [
-    `*${o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
+    `*${o.edited ? 'Updated ' + o.mode.toLowerCase() : o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
     ...o.items.map(l => `${l.qty} x ${l.name}: ${l.price == null ? 'price?' : rs(l.price * l.qty)}`), '',
     `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(o.pay || f.pay, o.mode)}`,
     ...(o.mode === 'Delivery' && C.freeDeliveryFrom ? [`Delivery: ${o.subtotal >= C.freeDeliveryFrom ? 'free' : 'charge to be confirmed'}`] : []),
     o.mode === 'Delivery' ? `Address: ${f.address}` : `Pickup time: ${f.time}`,
     ...(f.note ? [`Note: ${f.note}`] : []),
-    ...(o.id ? ['', `Track: ${location.origin}${trackUrl(o.id, last4(f.phone))}`] : [])
+    ...(o.id ? ['', `Track: ${location.origin}/track?id=${o.id}`] : [])
   ].join('\n');
   const fail = msg => { $('#errorText').textContent = msg; $('#formError').hidden = false; $('#formError').scrollIntoView({ block: 'nearest' }); };
 
@@ -131,21 +167,23 @@
     $('#waInstead').hidden = true;
     if (f.mode === 'Delivery' && !s.unpriced && s.subtotal < C.minOrder)
       return fail(`The minimum for delivery is ${rs(C.minOrder)}. Add ${rs(C.minOrder - s.subtotal)} more, or choose takeaway.`);
-    btn.disabled = true; btn.textContent = 'Placing your order';
+    const changing = editing;
+    btn.disabled = true; btn.textContent = changing ? 'Updating your order' : 'Placing your order';
     try {
-      const o = await api('/orders', 'POST', { ...f, key, items: s.lines.map(l => ({ id: l.id, qty: l.qty })) });
-      saveOrder(o.id); saveDigits(o.id, last4(f.phone));
+      const sent = changing ? savedKeys()[changing] : key, o = await api(changing ? `/orders/${changing}/change` : '/orders', 'POST', { ...f, key: sent, items: s.lines.map(l => ({ id: l.id, qty: l.qty })) });
+      saveOrder(o.id); saveKey(o.id, sent);
+      last = { id: o.id, cart: { ...cart } }; setEditing(''); canEdit(!!savedKeys()[o.id]);
       $('#placedId').textContent = o.id;
       const placedWa = o => { $('#placedWa').href = waLink(orderText(o, f)); };
       placedWa(o);
-      $('#placedTrack').href = trackUrl(o.id, last4(f.phone)); pay(o, last4(f.phone), placedWa);
-      $('#placed').hidden = false; $('#cartTitle').textContent = 'Order placed';
+      $('#placedTrack').href = '/track?id=' + o.id; pay(o, placedWa);
+      $('#placed').hidden = false; $('#cartTitle').textContent = changing ? 'Order updated' : 'Order placed';
       cart = {}; render(); dlg.scrollTop = 0; $('#placedWa').focus();
     } catch (err) {
-      if (err.status === 0 || err.status >= 500) { $('#waInstead').href = waLink(orderText({ ...s, mode: f.mode, items: s.lines }, f)); $('#waInstead').hidden = false; }
+      if (err.status === 0 || err.status === 409 || err.status >= 500) { $('#waInstead').href = waLink(orderText({ ...s, mode: f.mode, items: s.lines, id: changing, edited: changing }, f)); $('#waInstead').hidden = false; }
       fail(err.message);
     }
-    btn.disabled = false; btn.textContent = 'Place order';
+    btn.disabled = false; btn.textContent = editing ? 'Update order' : 'Place order';
   });
 
   /* ---------- table and bulk enquiries ---------- */

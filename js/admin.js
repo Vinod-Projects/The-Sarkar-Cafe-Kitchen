@@ -13,11 +13,11 @@
   };
   const DO = { confirmed: 'Confirm order', preparing: 'Start preparing', ready: 'Mark', done: 'Mark' };
 
-  const message = o => `Hello ${o.name}, your order ${o.id}: ${stepName(o.status, o.mode)}.${o.total != null ? ` Total ${rs(o.total)}.` : ''} Track it here: ${location.origin}${trackUrl(o.id, last4(o.phone))}`;
+  const message = o => `Hello ${o.name}, your order ${o.id}: ${stepName(o.status, o.mode)}.${o.total != null ? ` Total ${rs(o.total)}.` : ''} Track it here: ${location.origin}/track?id=${o.id}`;
   const card = o => {
     const next = STEPS[STEPS.indexOf(o.status) + 1], open = !['done', 'cancelled'].includes(o.status);
     const act = next && (DO[next] === 'Mark' ? 'Mark ' + stepName(next, o.mode).toLowerCase() : DO[next]);
-    return `<article class="ticket" data-id="${o.id}">
+    return `<article class="ticket" data-id="${o.id}" data-edited="${o.edited}">
       <header><h2 class="orderid">${o.id}</h2><b class="now">${stepName(o.status, o.mode)}</b></header>
       <p class="hint">${o.mode}, ${when(o.created)}${o.pickup ? `, pickup at ${esc(o.pickup)}` : ''}</p>
       <ul class="lines lines--two">${o.items.map(l => `<li><span class="name">${l.qty} x ${esc(l.name)}</span><span class="price">${l.price == null ? 'No price' : rs(l.price * l.qty)}</span></li>`).join('')}</ul>
@@ -25,6 +25,7 @@
       ${open ? `<label class="amt">Final amount in rupees${o.total == null ? ` (listed dishes: ${rs(o.subtotal)})` : ''}<input type="number" min="0" step="1" inputmode="numeric" value="${o.total ?? ''}" /></label>` : `<p>Total: <b>${totalText(o)}</b></p>`}
       ${o.status === 'received' && o.mode === 'Delivery' && C.freeDeliveryFrom ? `<p class="hint">${o.subtotal >= C.freeDeliveryFrom ? 'Free delivery.' : `Below ${rs(C.freeDeliveryFrom)}. Add any delivery charge to the amount.`}</p>` : ''}
       ${o.pay ? `<p><b>${payName(o.pay, o.mode)}.</b>${!open ? '' : o.pay === 'later' ? ' Collect the money when you hand over the order.' : ' Check your UPI app for the payment.'}</p>` : ''}
+      ${o.edited ? `<p><b>Changed by the customer</b> at ${timeOf(o.edited)}.${open ? ' Check the dishes and the amount.' : ''}</p>` : ''}
       <p class="error" hidden></p>
       <div class="actions">${open && next ? `<button class="btn btn--main" type="button" data-to="${next}">${act}</button>` : ''}
         <a class="btn btn--line" href="${waLink(message(o), '91' + o.phone)}" target="_blank" rel="noopener">Message customer</a></div>
@@ -69,7 +70,7 @@
     timer = setTimeout(load, 10000);
   }
   async function move(box, status) {
-    const amt = $('.amt input', box), msg = $('.error', box), data = { status };
+    const amt = $('.amt input', box), msg = $('.error', box), data = { status, edited: box.dataset.edited };
     if (amt?.value) data.total = Number(amt.value);
     $$('button, select', box).forEach(b => b.disabled = true);
     try { await api('/admin/orders/' + box.dataset.id, 'PATCH', data); document.activeElement?.blur(); last = ''; await load(); }

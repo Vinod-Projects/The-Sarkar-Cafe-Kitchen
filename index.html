@@ -148,7 +148,7 @@
       <a class="btn btn--main" id="placedWa" target="_blank" rel="noopener">Send on WhatsApp</a>
       <a class="btn btn--line" id="placedTrack">Track this order</a>
       <button class="btn btn--line" id="moreItems" type="button">Back to menu to add more items</button>
-      <p class="hint">Anything you add now is placed as a new order with its own ID.</p>
+      <p class="hint" id="moreHint"></p>
       <div class="upi" id="later" hidden>
         <h3 id="laterTitle"></h3>
         <p id="laterText"></p>
@@ -165,11 +165,16 @@
       </div>
       <p class="error" id="payError" role="alert" hidden></p>
     </div>
+    <div class="placed" id="editing" hidden>
+      <p>You are changing order <b id="editId"></b>. Press Update order to save.</p>
+      <button class="btn btn--line" id="stopEdit" type="button">Keep the order as it was</button>
+    </div>
     <p id="empty">Your cart is empty. Add a dish from the menu to start.</p>
     <form id="checkout" class="form">
       <ul class="lines" id="lines"></ul>
       <p class="total"><span>Total</span><b id="total"></b></p>
       <p class="hint" id="priceNote">Dishes without a listed price are not in this total. We confirm them on WhatsApp.</p>
+      <button class="btn btn--line" id="editItems" type="button">Do you want to add or modify any items?</button>
       <fieldset class="seg">
         <legend class="sr">Delivery or takeaway</legend>
         <label><input type="radio" name="mode" value="Delivery" checked /><span>Delivery</span></label>
