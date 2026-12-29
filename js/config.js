@@ -18,6 +18,7 @@ window.SARKAR = {
   deliveryNote: 'We deliver within 2 km of the cafe. Farther away? Choose takeaway, or ask about a bulk order.',
   bulkNote: 'We deliver bulk orders all over Hyderabad.',
 
+  feedbackUrl: 'https://feedback.vjsolutions.tech/f/k3rL9GCAIb',  // FeedbackHub form; '' hides every feedback link
   instagram: '',
   fssai: ''
 };
