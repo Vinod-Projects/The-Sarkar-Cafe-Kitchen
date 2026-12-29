@@ -157,3 +157,4 @@ select{min-height:44px;padding:8px 12px;border:1px solid rgba(220,178,90,.6);bor
 .day summary:hover{background:rgba(220,178,90,.1)}.day summary .price{text-align:right}.day .ticket{max-width:520px;margin:6px 0 18px}
 @media (max-width:760px){.day summary{grid-template-columns:1fr 1fr auto}}
 .free{color:var(--gold-hi);font-weight:600}
+@media(max-width:350px){.sizes{gap:8px}.size{gap:6px}.size .ctl,.size .ctl .qty{width:84px}.size .ctl .btn{padding-inline:8px}.size .ctl .qty button{width:32px}}
