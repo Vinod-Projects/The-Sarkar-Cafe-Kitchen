@@ -1,0 +1,169 @@
+(() => {
+  const TYPES = { veg: 'Veg', egg: 'Egg', nonveg: 'Non-veg' };
+  const { sections, offers, all } = window.SARKAR_BUILD();
+  const byId = new Map(all.map(i => [i.id, i]));
+  const mark = t => `<i class="mark ${t}" role="img" aria-label="${TYPES[t]}"></i>`;
+
+  const openWa = text => { if (!window.open(waLink(text), '_blank')) location.href = waLink(text); };
+  $('#chat').href = waLink('Hello, I have a question for The Sarkar Cafe & Kitchen.');
+
+  /* ---------- cart state ---------- */
+  const KEY = 'sarkar-cart';
+  let cart = {};
+  try {
+    for (const [id, q] of Object.entries(JSON.parse(localStorage.getItem(KEY)) || {}))
+      if (byId.has(id) && Number.isInteger(q) && q > 0) cart[id] = q;
+  } catch { /* no saved cart */ }
+  const summary = () => {
+    const lines = [...byId.values()].filter(i => cart[i.id]).map(i => ({ ...i, qty: cart[i.id] }));
+    const subtotal = lines.reduce((n, l) => n + (l.price || 0) * l.qty, 0), unpriced = lines.some(l => l.price == null);
+    return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, total: unpriced ? null : subtotal };
+  };
+  // One key per version of the order, so a retry on a bad connection cannot place it twice.
+  let key; const newKey = () => { key = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'); };
+
+  const controls = i => cart[i.id]
+    ? `<div class="qty" role="group" aria-label="${i.name} quantity"><button type="button" data-id="${i.id}" data-d="-1" aria-label="One less ${i.name}">−</button><b>${cart[i.id]}</b><button type="button" data-id="${i.id}" data-d="1" aria-label="One more ${i.name}">+</button></div>`
+    : `<button type="button" class="btn btn--line add" data-id="${i.id}" data-d="1" aria-label="Add ${i.name}">Add</button>`;
+
+  function change(id, d, scope) {
+    const next = Math.min(200, Math.max(0, (cart[id] || 0) + d));
+    $('#placed').hidden = true;
+    if (next) cart[id] = next; else delete cart[id];
+    render();
+    // the buttons were redrawn: keep keyboard focus where the person was
+    const again = $(`[data-id="${id}"][data-d="${d}"]`, scope) || $(`[data-id="${id}"]`, scope);
+    (again || (scope.id === 'cart' && $('#closeCart')))?.focus({ preventScroll: true });
+    $('#live').textContent = `${byId.get(id).name}: ${next} in cart`;
+  }
+
+  /* ---------- menu ---------- */
+  $('#list').innerHTML = sections.map(s => `<section class="sec" id="${s.id}"><h3>${s.name}</h3><ul>${s.items.map(i =>
+    `<li data-item="${i.id}">${mark(i.type)}<span class="name">${i.name}</span><div class="sizes">${i.sizes.map(z =>
+      `<div class="size"><span>${z.size} <b class="price">${z.price == null ? 'Ask price' : rs(z.price)}</b></span><span class="ctl" data-ctl="${z.id}"></span></div>`).join('')}</div></li>`).join('')}</ul></section>`).join('');
+
+  /* ---------- New Year offers ---------- */
+  $$('[data-offers]').forEach(e => { e.hidden = !offers.length; });
+  $('#offerList').innerHTML = offers.map(o => `<li><img src="images/offers/${o.photo}.webp" alt="" loading="lazy" />
+    <div class="offer"><h3>${o.title}</h3><p>${mark(o.type)}${o.portion || TYPES[o.type]}</p><b class="price">${rs(o.price)}</b><span class="ctl" data-ctl="${o.id}"></span></div></li>`).join('');
+  $('#jump').innerHTML = sections.map(s => `<a href="#${s.id}">${s.name}</a>`).join('');
+
+  let filter = 'all';
+  function applyFilter() {
+    const words = $('#search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    let any = false;
+    for (const s of sections) {
+      let shown = false;
+      for (const i of s.items) {
+        const hay = (i.name + ' ' + s.name).toLowerCase();
+        const ok = (filter === 'all' || i.type === filter) && words.every(w => hay.includes(w));
+        $(`[data-item="${i.id}"]`).hidden = !ok; shown ||= ok;
+      }
+      $('#' + s.id).hidden = !shown; $(`#jump [href="#${s.id}"]`).hidden = !shown; any ||= shown;
+    }
+    $('#none').hidden = any;
+  }
+  $('#search').addEventListener('input', applyFilter);
+  $('#filter').addEventListener('click', e => {
+    const b = e.target.closest('[data-f]'); if (!b) return;
+    filter = b.dataset.f; $$('#filter button').forEach(x => x.setAttribute('aria-pressed', x === b)); applyFilter();
+  });
+
+  const dlg = $('#cart'), form = $('#checkout');
+
+  /* ---------- drawing the cart ---------- */
+  function render() {
+    try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch { /* private mode */ }
+    const s = summary(); newKey();
+    for (const i of byId.values()) $(`[data-ctl="${i.id}"]`).innerHTML = controls(i);
+    $$('[data-count]').forEach(e => e.textContent = s.count);
+    $('#cartbar').hidden = !s.count;
+    document.body.classList.toggle('has-bar', s.count > 0);
+    $('#barText').textContent = `${s.count} ${s.count === 1 ? 'item' : 'items'}, ${totalText(s)}`;
+    $('#empty').hidden = s.count > 0 || !$('#placed').hidden; $('#checkout').hidden = !s.count;
+    $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}</span>${controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
+    $('#total').textContent = totalText(s); $('#priceNote').hidden = !s.unpriced;
+    $('#formError').hidden = true;
+    const short = C.freeDeliveryFrom - s.subtotal;
+    $('#freeNote').hidden = !C.freeDeliveryFrom;
+    $('#freeNote').textContent = short > 0 ? `Add ${rs(short)} more for free delivery. Below ${rs(C.freeDeliveryFrom)}, we confirm the delivery charge on WhatsApp.` : 'You get free delivery on this order.';
+    const pre = s.lines.some(l => l.offer);
+    $('#forOffer').hidden = !pre; form.elements.day.required = pre;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-d]');
+    if (b) change(b.dataset.id, +b.dataset.d, b.closest('#cart, #offers, #list'));
+  });
+
+  $$('[data-open-cart]').forEach(b => b.addEventListener('click', () => { if (summary().count) $('#placed').hidden = true; if ($('#placed').hidden) $('#cartTitle').textContent = 'Your cart'; dlg.showModal(); }));
+  $('#closeCart').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
+  $('#clear').addEventListener('click', () => { cart = {}; render(); $('#closeCart').focus(); });
+
+  function setMode() {
+    const delivery = form.elements.mode.value === 'Delivery';
+    $('#forDelivery').hidden = !delivery; $('#forTakeaway').hidden = delivery;
+    form.elements.address.required = delivery; form.elements.time.required = !delivery;
+    $('#formError').hidden = true;
+  }
+  $$('[name=mode]').forEach(r => r.addEventListener('change', setMode));
+
+  form.addEventListener('input', newKey);
+
+  const orderText = (o, f) => [
+    `*${o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
+    ...o.items.map(l => `${l.qty} x ${l.name}: ${l.price == null ? 'price?' : rs(l.price * l.qty)}`), '',
+    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`,
+    ...(o.mode === 'Delivery' && C.freeDeliveryFrom ? [`Delivery: ${o.subtotal >= C.freeDeliveryFrom ? 'free' : 'charge to be confirmed'}`] : []),
+    o.mode === 'Delivery' ? `Address: ${f.address}` : `Pickup time: ${f.time}`,
+    ...(f.note ? [`Note: ${f.note}`] : []),
+    ...(o.id ? ['', `Track: ${location.origin}/track?id=${o.id}`] : [])
+  ].join('\n');
+  const fail = msg => { $('#errorText').textContent = msg; $('#formError').hidden = false; $('#formError').scrollIntoView({ block: 'nearest' }); };
+
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const s = summary(), f = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()])), btn = $('#place');
+    if (f.day && !$('#forOffer').hidden) f.note = `Wanted on ${f.day.split('-').reverse().join('-')}. ${f.note}`.trim();
+    if (btn.disabled) return;
+    $('#waInstead').hidden = true;
+    if (f.mode === 'Delivery' && !s.unpriced && s.subtotal < C.minOrder)
+      return fail(`The minimum for delivery is ${rs(C.minOrder)}. Add ${rs(C.minOrder - s.subtotal)} more, or choose takeaway.`);
+    btn.disabled = true; btn.textContent = 'Placing your order';
+    try {
+      const o = await api('/orders', 'POST', { ...f, key, items: s.lines.map(l => ({ id: l.id, qty: l.qty })) });
+      saveOrder(o.id);
+      $('#placedId').textContent = o.id;
+      $('#placedWa').href = waLink(orderText(o, f));
+      $('#placedTrack').href = '/track?id=' + o.id;
+      $('#placed').hidden = false; $('#cartTitle').textContent = 'Order placed';
+      cart = {}; render(); dlg.scrollTop = 0; $('#placedWa').focus();
+    } catch (err) {
+      if (err.status === 0 || err.status >= 500) { $('#waInstead').href = waLink(orderText({ ...s, mode: f.mode, items: s.lines }, f)); $('#waInstead').hidden = false; }
+      fail(err.message);
+    }
+    btn.disabled = false; btn.textContent = 'Place order';
+  });
+
+  /* ---------- table and bulk enquiries ---------- */
+  const now = new Date();
+  $('#enquiry').elements.date.min = form.elements.day.min = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  $$('#enquiry [name=kind]').forEach(r => r.addEventListener('change', () => { $('#forBulk').hidden = $('#enquiry').elements.kind.value !== 'Bulk order'; }));
+  $('#enquiry').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const lines = [`*${f.kind.value}: The Sarkar Cafe & Kitchen*`, `Name: ${f.name.value.trim()}`,
+      `Date: ${f.date.value.split('-').reverse().join('-')}`, `Time: ${f.time.value}`, `People: ${f.people.value}`];
+    if (f.kind.value === 'Bulk order' && f.area.value.trim()) lines.push(`Delivery area: ${f.area.value.trim()}`);
+    if (f.note.value.trim()) lines.push(`Note: ${f.note.value.trim()}`);
+    openWa(lines.join('\n'));
+  });
+
+  /* ---------- small-screen links ---------- */
+  const mb = $('#menuBtn'), toggle = on => { $('#nav').classList.toggle('open', on); mb.setAttribute('aria-expanded', on); };
+  mb.addEventListener('click', () => toggle(mb.getAttribute('aria-expanded') !== 'true'));
+  $('#nav').addEventListener('click', () => toggle(false));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); });
+
+  setMode(); render();
+})();

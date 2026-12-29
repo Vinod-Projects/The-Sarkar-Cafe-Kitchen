@@ -1,0 +1,23 @@
+/* Business details. Edit this file to update the site.
+   Anything left as '' stays hidden on the site until you fill it in. */
+window.SARKAR = {
+  phone: '919573636080',            // calls, country code first, digits only
+  phoneLabel: '+91 95736 36080',
+  whatsapp: '919573636080',         // WhatsApp orders, digits only
+
+  upiId: '9032752623@ibl',          // e.g. 'name@bank'. Shows "Pay by UPI" on the tracking page once an order is confirmed
+  upiName: 'THE Sarkar',                      // payee name exactly as shown in the UPI app
+
+  address: 'Beside Elegance Apartments, Mettukaniguda, Gajularamaram, Hyderabad 500055',
+  mapUrl: 'https://www.google.com/maps/search/?api=1&query=The+Sarkar+Cafe+%26+Kitchen%2C+Beside+Elegance+Apartments%2C+Mettukaniguda%2C+Gajularamaram%2C+Hyderabad+500055',  // a search; replace with your own Google Maps share link
+  hours: '',                        // e.g. 'Every day, 11 am to 11 pm'
+
+  deliveryKm: 2,                    // delivery distance; also change deliveryNote below
+  freeDeliveryFrom: 199,            // orders of this many rupees or more are delivered free, 0 = no such offer
+  minOrder: 0,                      // smaller delivery orders are refused, 0 = accept any
+  deliveryNote: 'We deliver within 2 km of the cafe. Farther away? Choose takeaway, or ask about a bulk order.',
+  bulkNote: 'We deliver bulk orders all over Hyderabad.',
+
+  instagram: '',
+  fssai: ''
+};

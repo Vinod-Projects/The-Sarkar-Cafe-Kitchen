@@ -1,0 +1,31 @@
+# The Sarkar Cafe & Kitchen on the Hostinger VPS (project "thesarkar"),
+# next to Yuki Colours. Node runs the site, Traefik adds HTTPS.
+# Folder on the server: /docker/thesarkar
+#   docker-compose.yml   this file
+#   .env                 ADMIN_PASSWORD=...  (at least 10 characters)
+#   site/                the website files
+#   data/                the orders database, owned by user 1000. Back this up.
+# To publish changes: copy the files into site/, then "docker compose restart".
+services:
+  web:
+    image: node:24-alpine
+    restart: unless-stopped
+    init: true
+    user: node
+    working_dir: /app
+    command: node server.js
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      PORT: "3000"
+      BEHIND_PROXY: "1"
+      DATA_DIR: /data
+    volumes:
+      - ./site:/app:ro
+      - ./data:/data
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.thesarkar.loadbalancer.server.port=3000
+      - traefik.http.routers.thesarkar.rule=Host(`thesarkar.vjsolutions.tech`)
+      - traefik.http.routers.thesarkar.entrypoints=websecure
+      - traefik.http.routers.thesarkar.tls.certresolver=letsencrypt
+      - traefik.http.routers.thesarkar.service=thesarkar

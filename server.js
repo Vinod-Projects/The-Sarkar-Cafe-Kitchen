@@ -1,0 +1,185 @@
+'use strict';
+const http = require('node:http'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
+
+const ROOT = __dirname, PORT = Number(process.env.PORT) || 3000, PROXY = process.env.BEHIND_PROXY === '1';
+const PASSWORD = process.env.ADMIN_PASSWORD || '';
+if (PASSWORD.length < 10) { console.error('Set ADMIN_PASSWORD (at least 10 characters) in .env. See .env.example.'); process.exit(1); }
+
+/* The menu and settings are the same files the browser uses, so prices live in one place. */
+const box = { window: {} };
+for (const f of ['config.js', 'menu.js']) vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'js', f), 'utf8'), box);
+const CONFIG = box.window.SARKAR;
+const dishes = () => new Map(box.window.SARKAR_BUILD().all.map(i => [i.id, i]));   // built per order, so ended offers drop out
+
+const DATA = process.env.DATA_DIR || path.join(ROOT, 'data');
+fs.mkdirSync(DATA, { recursive: true });
+const db = new DatabaseSync(path.join(DATA, 'orders.db'));
+db.exec(`PRAGMA journal_mode=WAL;
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY, client_key TEXT UNIQUE NOT NULL, created TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, times TEXT NOT NULL,
+  items TEXT NOT NULL, subtotal INTEGER NOT NULL, total INTEGER,
+  name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, pickup TEXT NOT NULL, note TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS orders_created ON orders (created);`);
+const q = {
+  add: db.prepare('INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
+  get: db.prepare('SELECT * FROM orders WHERE id=?'),
+  byKey: db.prepare('SELECT * FROM orders WHERE client_key=?'),
+  active: db.prepare("SELECT * FROM orders WHERE status NOT IN ('done','cancelled') ORDER BY created"),
+  between: db.prepare('SELECT * FROM orders WHERE created>=? AND created<? ORDER BY created DESC'),
+  set: db.prepare('UPDATE orders SET status=?, times=?, total=? WHERE id=?')
+};
+const STATUSES = ['received', 'confirmed', 'preparing', 'ready', 'done'];
+
+class Bad extends Error { constructor(code, msg) { super(msg); this.code = code; } }
+const text = (v, max, label, required) => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (required && !s) throw new Bad(400, `Please add ${label}.`);
+  if (s.length > max) throw new Bad(400, `Please shorten ${label}.`);
+  return s;
+};
+// Letters and digits that are easy to read aloud. Random, so IDs cannot be guessed in sequence.
+const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const newId = () => 'SK-' + Array.from({ length: 6 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+
+/* What a customer can see with the order ID: no name, phone or address. */
+const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup });
+const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
+
+function createOrder(b) {
+  const key = text(b.key, 64, 'the order key', true);
+  const seen = q.byKey.get(key);           // the same submission sent twice
+  if (seen) return forCustomer(seen);
+  const DISHES = dishes();
+  if (!Array.isArray(b.items) || !b.items.length || b.items.length > DISHES.size) throw new Bad(400, 'Your cart is empty.');
+  const used = new Set();
+  const items = b.items.map(i => {
+    const d = DISHES.get(i?.id);
+    if (!d || used.has(i.id)) throw new Bad(400, 'The menu has changed. Reload the page and check your cart.');
+    if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > 200) throw new Bad(400, `Check the quantity of ${d.name}.`);
+    used.add(i.id);
+    return { name: d.name, qty: i.qty, price: d.price };
+  });
+  if (!['Delivery', 'Takeaway'].includes(b.mode)) throw new Bad(400, 'Choose delivery or takeaway.');
+  const delivery = b.mode === 'Delivery';
+  const phone = text(b.phone, 20, 'your mobile number', true).replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  if (!/^[6-9]\d{9}$/.test(phone)) throw new Bad(400, 'Enter a 10-digit mobile number.');
+  const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
+  if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
+  const now = new Date().toISOString();
+  let id; do id = newId(); while (q.get.get(id));
+  q.add.run(id, key, now, b.mode, 'received', JSON.stringify({ received: now }), JSON.stringify(items), subtotal, unpriced ? null : subtotal,
+    text(b.name, 80, 'your name', true), phone, delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'));
+  return forCustomer(q.get.get(id));
+}
+
+function updateOrder(id, b) {
+  const o = q.get.get(id);
+  if (!o) throw new Bad(404, 'No such order.');
+  const status = b.status ?? o.status, total = b.total ?? o.total;
+  if (![...STATUSES, 'cancelled'].includes(status)) throw new Bad(400, 'Unknown status.');
+  if (total != null && (!Number.isInteger(total) || total < 0 || total > 1e6)) throw new Bad(400, 'Enter the amount in whole rupees.');
+  if (total == null && !['received', 'cancelled'].includes(status)) throw new Bad(400, 'Enter the final amount first.');
+  const times = JSON.parse(o.times), at = STATUSES.indexOf(status);
+  if (status !== o.status) {
+    times[status] = new Date().toISOString();
+    if (status !== 'cancelled') { delete times.cancelled; STATUSES.slice(at + 1).forEach(s => delete times[s]); }
+  }
+  q.set.run(status, JSON.stringify(times), total, id);
+  return forAdmin(q.get.get(id));
+}
+
+/* Orders for whole days in Indian time, both days included. */
+function ordersBetween(from, to) {
+  const day = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? Date.parse(s + 'T00:00:00+05:30') : NaN;
+  const a = day(from), b = day(to) + 864e5;
+  if (!(a < b)) throw new Bad(400, 'Choose a start date that is on or before the end date.');
+  if (b - a > 366 * 864e5) throw new Bad(400, 'Choose a range of one year or less.');
+  return q.between.all(new Date(a).toISOString(), new Date(b).toISOString());
+}
+
+/* ---------- requests ---------- */
+const hits = new Map();
+function limit(kind, ip, max, minutes) {
+  const k = kind + ip, t = Date.now(), h = hits.get(k);
+  if (!h || h.until < t) { hits.set(k, { n: 1, until: t + minutes * 6e4 }); return; }
+  if (++h.n > max) throw new Bad(429, 'Too many tries. Please wait a few minutes.');
+}
+const sessions = new Map(), SESSION_MS = 7 * 864e5;
+setInterval(() => { const t = Date.now(); for (const [k, h] of hits) if (h.until < t) hits.delete(k); for (const [k, u] of sessions) if (u < t) sessions.delete(k); }, 6e4).unref();
+const sid = req => /(?:^|;\s*)admin=([\w-]+)/.exec(req.headers.cookie || '')?.[1];
+const requireAdmin = req => { if (!(sessions.get(sid(req)) > Date.now())) throw new Bad(401, 'Please sign in.'); };
+const cookie = (v, age) => `admin=${v}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${PROXY ? '; Secure' : ''}`;
+const hash = s => crypto.createHash('sha256').update(s).digest();
+
+async function body(req) {
+  if (!/^application\/json/.test(req.headers['content-type'] || '')) throw new Bad(415, 'Send JSON.');
+  const parts = []; let n = 0;
+  for await (const c of req) { if ((n += c.length) > 16384) throw new Bad(413, 'That is too long.'); parts.push(c); }
+  let b; try { b = JSON.parse(Buffer.concat(parts).toString()); } catch { /* handled below */ }
+  if (!b || typeof b !== 'object') throw new Bad(400, 'Could not read that.');
+  return b;
+}
+
+async function api(req, res, url) {
+  const ip = (PROXY && req.headers['x-real-ip']) || req.socket.remoteAddress, at = `${req.method} ${url.pathname}`;
+  let m;
+  if (at === 'POST /api/orders') { limit('order', ip, 30, 10); return [201, createOrder(await body(req))]; }
+  if ((m = /^GET \/api\/orders\/([\w-]{1,20})$/.exec(at))) {
+    limit('track', ip, 120, 1);
+    const o = q.get.get(m[1].toUpperCase());
+    if (!o) throw new Bad(404, 'We could not find that order ID. Check it and try again.');
+    return [200, forCustomer(o)];
+  }
+  if (at === 'POST /api/admin/login') {
+    limit('login', ip, 10, 15);
+    const b = await body(req);
+    if (!crypto.timingSafeEqual(hash(String(b.password)), hash(PASSWORD))) throw new Bad(403, 'Wrong password.');
+    const s = crypto.randomBytes(32).toString('base64url');
+    sessions.set(s, Date.now() + SESSION_MS); res.setHeader('Set-Cookie', cookie(s, SESSION_MS / 1000));
+    return [200, { ok: true }];
+  }
+  if (url.pathname.startsWith('/api/admin/')) {
+    requireAdmin(req);
+    if (at === 'POST /api/admin/logout') { sessions.delete(sid(req)); res.setHeader('Set-Cookie', cookie('', 0)); return [200, { ok: true }]; }
+    if (at === 'GET /api/admin/orders') {
+      const p = url.searchParams;
+      return [200, (p.has('from') ? ordersBetween(p.get('from'), p.get('to')) : q.active.all()).map(forAdmin)];
+    }
+    if ((m = /^PATCH \/api\/admin\/orders\/([\w-]{1,20})$/.exec(at))) return [200, updateOrder(m[1], await body(req))];
+  }
+  throw new Bad(404, 'Not found.');
+}
+
+/* Only these files are public. The database, .env and this file are not. */
+const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/track': 'track.html', '/admin': 'admin.html' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+function file(req, res, p) {
+  const rel = Object.hasOwn(PAGES, p) ? PAGES[p] : /^\/(css|js|images)(\/[\w-]+)*\/[\w-]+(\.[\w-]+)*\.\w+$/.test(p) ? p.slice(1) : null;
+  const type = rel && TYPES[path.extname(rel)];
+  fs.readFile(path.join(ROOT, type ? rel : 'none'), (err, data) => {
+    if (!type || err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Page not found'); }
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': rel.startsWith('images/') ? 'public, max-age=86400' : 'no-cache' });
+    res.end(req.method === 'HEAD' ? undefined : data);
+  });
+}
+
+http.createServer(async (req, res) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  try {
+    const url = new URL(req.url, 'http://site');
+    if (!url.pathname.startsWith('/api/')) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new Bad(405, 'Not allowed.');
+      return file(req, res, url.pathname);
+    }
+    const [code, data] = await api(req, res, url);
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data));
+  } catch (e) {
+    if (!(e instanceof Bad) && e.code !== 'ERR_INVALID_URL') console.error(e);
+    const code = e instanceof Bad ? e.code : e.code === 'ERR_INVALID_URL' ? 400 : 500;
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ error: e instanceof Bad ? e.message : 'Something went wrong. Please try again.' }));
+  }
+}).listen(PORT, () => console.log(`The Sarkar Cafe & Kitchen: http://localhost:${PORT}  (admin panel: /admin)`));

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Track your order | The Sarkar Cafe &amp; Kitchen</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#2a0508" /><meta name="robots" content="noindex" />
+  <link rel="icon" type="image/png" href="/images/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;600&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css?v=2" />
+</head>
+<body>
+  <header class="header"><div class="wrap header__in"><a class="logo" href="/" aria-label="The Sarkar Cafe &amp; Kitchen, home"><img src="/images/wordmark.webp" alt="" width="648" height="207" /><span>Cafe &amp; Kitchen</span></a><a class="btn btn--line" href="/#menu">Menu</a></div></header>
+  <main class="page wrap narrow">
+    <h1>Track your order</h1>
+    <form id="find" class="find">
+      <label>Order ID<input id="oid" required maxlength="12" placeholder="SK-7KM4PX" autocomplete="off" autocapitalize="characters" spellcheck="false" /></label>
+      <button class="btn btn--main" type="submit">Track</button>
+    </form>
+    <p class="recent" id="recent" hidden></p>
+    <p class="error" id="err" role="alert" hidden></p>
+    <section id="order" class="ticket" hidden>
+      <p class="hint" id="meta"></p>
+      <h2 class="orderid" id="tid"></h2>
+      <p class="now" id="now" role="status"></p>
+      <ol class="track" id="steps"></ol>
+      <div class="upi" id="upi" hidden>
+        <h3>Pay by UPI</h3>
+        <p>Amount: <b id="upiAmt"></b></p>
+        <div id="qr"></div>
+        <p>UPI ID: <b data-show="upiId"></b></p>
+        <div class="actions"><a class="btn btn--line" id="upiLink">Open UPI app</a><button class="btn btn--line" id="copyUpi" type="button">Copy UPI ID</button></div>
+      </div>
+      <ul class="lines lines--two" id="items"></ul>
+      <p class="total"><span>Total</span><b id="total"></b></p>
+      <a class="btn btn--line" id="ask" target="_blank" rel="noopener">Ask about this order on WhatsApp</a>
+    </section>
+  </main>
+  <script src="/js/config.js?v=2"></script><script src="/js/common.js?v=2"></script><script src="/js/track.js?v=2"></script>
+</body>
+</html>
