@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, client_key TEXT UNIQUE NOT NULL, created TEXT NOT NULL, mode TEXT NOT NULL, status TEXT NOT NULL, times TEXT NOT NULL,
   items TEXT NOT NULL, subtotal INTEGER NOT NULL, total INTEGER,
   name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, pickup TEXT NOT NULL, note TEXT NOT NULL);
-CREATE INDEX IF NOT EXISTS orders_created ON orders (created);`);
+CREATE INDEX IF NOT EXISTS orders_created ON orders (created);
+CREATE TABLE IF NOT EXISTS visits (day TEXT, visitor TEXT, page TEXT, views INTEGER NOT NULL, PRIMARY KEY (day, visitor, page)) WITHOUT ROWID;`);
 // pay: 'now' = by UPI, 'later' = on delivery or at pickup. Added after the first orders, which have ''.
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
 // edited: when the customer last changed the order, '' = never
@@ -34,6 +35,10 @@ const q = {
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
   change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, edited=? WHERE id=?'),
+  visit: db.prepare('INSERT INTO visits VALUES (?,?,?,1) ON CONFLICT DO UPDATE SET views=views+1'),
+  visitors: db.prepare('SELECT COUNT(DISTINCT visitor) n FROM visits WHERE day>=?'),
+  visitDays: db.prepare('SELECT day, COUNT(DISTINCT visitor) visitors, SUM(views) views FROM visits WHERE day>=? GROUP BY day'),
+  orderDays: db.prepare("SELECT date(created,'+330 minutes') day, COUNT(*) orders FROM orders WHERE created>=? AND status<>'cancelled' GROUP BY 1"),
   setPay: db.prepare('UPDATE orders SET pay=? WHERE id=?'),
   set: db.prepare('UPDATE orders SET status=?, times=?, total=? WHERE id=?')
 };
@@ -58,6 +63,13 @@ function newId(now) {
 const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay, edited: o.edited });
 const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
 
+const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+function pickupTime(v) {
+  const t = text(v, 20, 'a pickup time', true), m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(t), at = m && +m[1] + m[2] / 60;
+  if (!m || at < CONFIG.openHour || at > CONFIG.closeHour) throw new Bad(400, `Choose a pickup time between ${clock(CONFIG.openHour)} and ${clock(CONFIG.closeHour)}.`);
+  return t;
+}
+
 /* Checks what the customer sent, for a new order or a change to one. Prices come from the menu, never from the browser. */
 function readOrder(b) {
   const DISHES = dishes();
@@ -79,7 +91,7 @@ function readOrder(b) {
   const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
   if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
   return [JSON.stringify(items), subtotal, unpriced ? null : subtotal, text(b.name, 80, 'your name', true), phone,
-    delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'), pay];
+    delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : pickupTime(b.time), text(b.note, 300, 'your note'), pay];
 }
 
 function createOrder(b) {
@@ -132,6 +144,20 @@ function ordersBetween(from, to) {
   return q.between.all(new Date(a).toISOString(), new Date(b).toISOString());
 }
 
+/* ---------- visitor count ----------
+   One row per browser, day and page. The visitor is a random ID made by the browser: no name, phone or IP address is kept. */
+const istDay = (ago = 0) => new Date(Date.now() + 198e5 - ago * 864e5).toISOString().slice(0, 10);
+const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp\/|curl|python/i;
+function countVisit(b, agent) {
+  if (!['home', 'track'].includes(b.page) || !/^[\w-]{16,40}$/.test(b.visitor)) throw new Bad(400, 'Unknown visit.');
+  if (agent && !BOTS.test(agent)) q.visit.run(istDay(), b.visitor, b.page);
+}
+function visitReport() {
+  const from = istDay(29), days = new Map(Array.from({ length: 30 }, (_, i) => [istDay(i), { day: istDay(i), visitors: 0, views: 0, orders: 0 }]));
+  for (const r of [...q.visitDays.all(from), ...q.orderDays.all(new Date(from + 'T00:00:00+05:30').toISOString())]) if (days.has(r.day)) Object.assign(days.get(r.day), r);
+  return { today: q.visitors.get(istDay()).n, week: q.visitors.get(istDay(6)).n, month: q.visitors.get(from).n, days: [...days.values()] };
+}
+
 /* ---------- requests ---------- */
 const hits = new Map();
 function limit(kind, ip, max, minutes) {
@@ -179,6 +205,7 @@ async function api(req, res, url) {
     q.setPay.run(pay, o.id);
     return [200, forCustomer(q.get.get(o.id))];
   }
+  if (at === 'POST /api/visit') { limit('visit', ip, 300, 10); countVisit(await body(req), req.headers['user-agent']); return [200, { ok: true }]; }
   if (at === 'POST /api/admin/login') {
     limit('login', ip, 10, 15);
     const b = await body(req);
@@ -190,6 +217,7 @@ async function api(req, res, url) {
   if (url.pathname.startsWith('/api/admin/')) {
     requireAdmin(req);
     if (at === 'POST /api/admin/logout') { sessions.delete(sid(req)); res.setHeader('Set-Cookie', cookie('', 0)); return [200, { ok: true }]; }
+    if (at === 'GET /api/admin/visits') return [200, visitReport()];
     if (at === 'GET /api/admin/orders') {
       const p = url.searchParams;
       return [200, (p.has('from') ? ordersBetween(p.get('from'), p.get('to')) : q.active.all()).map(forAdmin)];

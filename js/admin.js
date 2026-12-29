@@ -54,13 +54,27 @@
     const fresh = orders.filter(o => o.status === 'received').length;
     document.title = (fresh ? `(${fresh} new) ` : '') + 'Admin | The Sarkar Cafe & Kitchen';
   }
+  function drawVisits(v) {
+    const num = n => n.toLocaleString('en-IN'), row = d => `<tr><th scope="row">${new Date(d.day + 'T12:00:00+05:30').toLocaleDateString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short' })}</th><td>${num(d.visitors)}</td><td>${num(d.views)}</td><td>${num(d.orders)}</td></tr>`;
+    $('#visits').innerHTML = `<dl class="facts"><div><dt>Visitors today</dt><dd>${num(v.today)}</dd></div><div><dt>Last 7 days</dt><dd>${num(v.week)}</dd></div><div><dt>Last 30 days</dt><dd>${num(v.month)}</dd></div></dl>
+      <table class="visits"><thead><tr><th scope="col">Day</th><th scope="col">Visitors</th><th scope="col">Page views</th><th scope="col">Orders</th></tr></thead><tbody>${v.days.map(row).join('')}</tbody></table>
+      <p class="hint">A visitor is one browser on one phone or computer. Someone who comes back is counted once in each total. Devices that have signed in here are not counted. Cancelled orders are left out.</p>`;
+  }
   async function load() {
     clearTimeout(timer);
+    const visits = show === 'visits';
+    $('#visits').hidden = !visits; $('#tickets').hidden = visits;
+    if (visits) {
+      ['#dates', '#sum', '#none'].forEach(s => { $(s).hidden = true; });
+      try { const v = await api('/admin/visits'); if (show !== 'visits') return; drawVisits(v); error(''); }
+      catch (e) { if (e.status === 401) return signedIn(false); error(e.message); }
+      timer = setTimeout(load, 30000); return;
+    }
     const query = () => show === 'dates' ? `?from=${$('#from').value}&to=${$('#to').value}` : '', asked = query();
     try {
       const got = await api('/admin/orders' + asked);
-      if (asked !== query()) return;
-      signedIn(true); error('');
+      if (asked !== query() || show === 'visits') return;
+      signedIn(true); try { localStorage.setItem('sarkar-staff', '1'); } catch { /* private mode */ } error('');
       // do not redraw under someone who is typing an amount or choosing a status
       if (!document.activeElement?.closest('#tickets input, #tickets select')) { orders = got; draw(); }
     } catch (e) {

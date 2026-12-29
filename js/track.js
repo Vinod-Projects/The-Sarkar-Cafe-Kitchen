@@ -48,4 +48,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#order').hidden) load(); });
   const first = new URLSearchParams(location.search).get('id') || recent[0];
   if (first) track(first);
+  countVisit('track');
 })();

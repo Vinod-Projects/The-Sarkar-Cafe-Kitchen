@@ -207,14 +207,17 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); });
 
   /* ---------- closed now? Orders are still taken, with a notice. Indian time, whatever the phone is set to. ---------- */
+  const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`, pad = h => String(h).padStart(2, '0') + ':00';
+  form.elements.time.min = pad(C.openHour); form.elements.time.max = pad(C.closeHour);   // the server checks this too
+  $('#pickupHours').textContent = `, ${clock(C.openHour)} to ${clock(C.closeHour)}`;
   function closedNotice() {
     const hour = Math.floor((Date.now() / 36e5 + 5.5) % 24), closed = hour < C.openHour || hour >= C.closeHour;
-    const opens = `${C.openHour % 12 || 12} ${C.openHour < 12 ? 'am' : 'pm'}${hour >= C.closeHour ? ' tomorrow' : ''}`;
+    const opens = `${clock(C.openHour)}${hour >= C.closeHour ? ' tomorrow' : ''}`;
     const text = closed ? `We are closed now. We will confirm your order after ${opens}.` : '';
     $$('[data-closed]').forEach(e => { e.hidden = !closed; if (e.textContent !== text) e.textContent = text; });
   }
   setInterval(closedNotice, 30000);
   document.addEventListener('visibilitychange', closedNotice);
 
-  setMode(); render(); closedNotice();
+  setMode(); render(); closedNotice(); countVisit('home');
 })();

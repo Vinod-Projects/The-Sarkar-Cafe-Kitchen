@@ -75,3 +75,13 @@ $$('[data-show]').forEach(e => { const v = C[e.dataset.show]; e.textContent = v 
 $$('[data-need]').forEach(e => { e.hidden = !C[e.dataset.need]; });
 $$('[data-href]').forEach(e => { const v = C[e.dataset.href]; if (v) { e.href = v; e.hidden = false; } });
 $$('[data-tel]').forEach(e => { if (C.phone) { e.href = 'tel:+' + C.phone; e.hidden = false; if ('telLabel' in e.dataset) e.textContent = C.phoneLabel; } });
+
+/* Count this visit, except on devices that have signed in to the admin panel. The ID is random and says nothing about the person. */
+function countVisit(page) {
+  let visitor = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
+  try {
+    if (localStorage.getItem('sarkar-staff')) return;
+    visitor = localStorage.getItem('sarkar-visitor') || visitor; localStorage.setItem('sarkar-visitor', visitor);
+  } catch { /* private mode: counted as a new visitor */ }
+  api('/visit', 'POST', { page, visitor }).catch(() => {});
+}
