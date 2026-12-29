@@ -17,7 +17,7 @@ Restart the server after editing either file, because it checks prices itself.
 
 ## How orders work
 
-Placing an order saves it and gives the customer an ID such as `SK-7KM4PX`. They then send it on WhatsApp.
+Placing an order saves it and gives the customer an ID such as `TSK_2912_001`: day, month, then that day's order number. They then send it on WhatsApp.
 In the admin panel you confirm the final amount and move the order along; the tracking page updates every 15 seconds.
 Anyone with an order ID can see its dishes, total and status, but not the name, phone or address.
 

@@ -20,7 +20,7 @@ async function api(path, method = 'GET', data) {
 }
 
 /* orders placed from this phone or computer, newest first */
-const myOrders = () => { try { const v = JSON.parse(localStorage.getItem('sarkar-orders')); return Array.isArray(v) ? v.filter(x => /^SK-\w{6}$/.test(x)) : []; } catch { return []; } };
+const myOrders = () => { try { const v = JSON.parse(localStorage.getItem('sarkar-orders')); return Array.isArray(v) ? v.filter(x => /^(TSK_\d{4}_\d{3,4}|SK-\w{6})$/.test(x)) : []; } catch { return []; } };
 const saveOrder = id => { try { localStorage.setItem('sarkar-orders', JSON.stringify([id, ...myOrders().filter(x => x !== id)].slice(0, 10))); } catch { /* private mode */ } };
 
 /* show the free delivery line wherever it is mentioned */

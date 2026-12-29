@@ -54,9 +54,10 @@
     if (again) timer = setTimeout(load, 15000);
   }
   function track(v) {
-    let x = v.toUpperCase().replace(/[^A-Z0-9]/g, ''); if (x.length === 8 && x.startsWith('SK')) x = x.slice(2);
-    id = 'SK-' + x; $('#oid').value = id; $('#order').hidden = true; error('');
-    if (x.length !== 6) return error('An order ID looks like SK-7KM4PX. Check yours and try again.');
+    const x = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const day = /^(?:TSK)?(\d{4})(\d{3,4})$/.exec(x), old = /^(?:SK)?([A-Z0-9]{6})$/.exec(x);   // old: IDs such as SK-7KM4PX, used at first
+    clearTimeout(timer); id = day ? `TSK_${day[1]}_${day[2]}` : old ? 'SK-' + old[1] : ''; $('#oid').value = id || v; $('#order').hidden = true; error('');
+    if (!id) return error('An order ID looks like TSK_2912_001. Check yours and try again.');
     history.replaceState(null, '', '/track?id=' + id); load();
   }
   $('#find').addEventListener('submit', e => { e.preventDefault(); track($('#oid').value); });

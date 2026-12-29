@@ -27,6 +27,8 @@ const q = {
   byKey: db.prepare('SELECT * FROM orders WHERE client_key=?'),
   active: db.prepare("SELECT * FROM orders WHERE status NOT IN ('done','cancelled') ORDER BY created"),
   between: db.prepare('SELECT * FROM orders WHERE created>=? AND created<? ORDER BY created DESC'),
+  lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
+  retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
   set: db.prepare('UPDATE orders SET status=?, times=?, total=? WHERE id=?')
 };
 const STATUSES = ['received', 'confirmed', 'preparing', 'ready', 'done'];
@@ -38,9 +40,13 @@ const text = (v, max, label, required) => {
   if (s.length > max) throw new Bad(400, `Please shorten ${label}.`);
   return s;
 };
-// Letters and digits that are easy to read aloud. Random, so IDs cannot be guessed in sequence.
-const ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-const newId = () => 'SK-' + Array.from({ length: 6 }, () => ALPHABET[crypto.randomInt(ALPHABET.length)]).join('');
+/* TSK_2912_001: day, month, then that day's order number, in Indian time.
+   The ID has no year, so last year's order with the same ID is first renamed to TSK_2912_001_2026. */
+function newId(now) {
+  const ist = new Date(Date.parse(now) + 198e5).toISOString(), prefix = `TSK_${ist.slice(8, 10)}${ist.slice(5, 7)}_`;
+  q.retire.run(prefix + '*', new Date(ist.slice(0, 10) + 'T00:00:00+05:30').toISOString());
+  return prefix + String((q.lastNo.get(prefix + '*').n || 0) + 1).padStart(3, '0');
+}
 
 /* What a customer can see with the order ID: no name, phone or address. */
 const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup });
@@ -67,7 +73,7 @@ function createOrder(b) {
   const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
   if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
   const now = new Date().toISOString();
-  let id; do id = newId(); while (q.get.get(id));
+  const id = newId(now);
   q.add.run(id, key, now, b.mode, 'received', JSON.stringify({ received: now }), JSON.stringify(items), subtotal, unpriced ? null : subtotal,
     text(b.name, 80, 'your name', true), phone, delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'));
   return forCustomer(q.get.get(id));
