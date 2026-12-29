@@ -25,9 +25,15 @@
       <h2 class="orderid" id="tid"></h2>
       <p class="now" id="now" role="status"></p>
       <ol class="track" id="steps"></ol>
+      <div class="upi" id="later" hidden>
+        <h3 id="laterTitle"></h3>
+        <p id="laterText"></p>
+        <button class="btn btn--line" id="payEarly" type="button">Pay by UPI now instead</button>
+      </div>
       <div class="upi" id="upi" hidden>
         <h3>Pay by UPI</h3>
         <p>Amount: <b id="upiAmt"></b></p>
+        <p class="hint" id="payNote"></p>
         <div id="qr"></div>
         <p>UPI ID: <b data-show="upiId"></b></p>
         <div class="actions"><a class="btn btn--line" id="upiLink">Open UPI app</a><button class="btn btn--line" id="copyUpi" type="button">Copy UPI ID</button></div>

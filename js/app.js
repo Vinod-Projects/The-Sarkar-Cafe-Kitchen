@@ -104,6 +104,7 @@
     const delivery = form.elements.mode.value === 'Delivery';
     $('#forDelivery').hidden = !delivery; $('#forTakeaway').hidden = delivery;
     form.elements.address.required = delivery; form.elements.time.required = !delivery;
+    $('#payLater').textContent = payName('later', form.elements.mode.value);
     $('#formError').hidden = true;
   }
   $$('[name=mode]').forEach(r => r.addEventListener('change', setMode));
@@ -113,7 +114,7 @@
   const orderText = (o, f) => [
     `*${o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
     ...o.items.map(l => `${l.qty} x ${l.name}: ${l.price == null ? 'price?' : rs(l.price * l.qty)}`), '',
-    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`,
+    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(f.pay, o.mode)}`,
     ...(o.mode === 'Delivery' && C.freeDeliveryFrom ? [`Delivery: ${o.subtotal >= C.freeDeliveryFrom ? 'free' : 'charge to be confirmed'}`] : []),
     o.mode === 'Delivery' ? `Address: ${f.address}` : `Pickup time: ${f.time}`,
     ...(f.note ? [`Note: ${f.note}`] : []),
@@ -135,7 +136,7 @@
       saveOrder(o.id);
       $('#placedId').textContent = o.id;
       $('#placedWa').href = waLink(orderText(o, f));
-      $('#placedTrack').href = '/track?id=' + o.id;
+      $('#placedTrack').href = '/track?id=' + o.id; pay(o);
       $('#placed').hidden = false; $('#cartTitle').textContent = 'Order placed';
       cart = {}; render(); dlg.scrollTop = 0; $('#placedWa').focus();
     } catch (err) {

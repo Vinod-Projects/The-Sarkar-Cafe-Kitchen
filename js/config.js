@@ -5,7 +5,7 @@ window.SARKAR = {
   phoneLabel: '+91 95736 36080',
   whatsapp: '919573636080',         // WhatsApp orders, digits only
 
-  upiId: '9032752623@ibl',          // e.g. 'name@bank'. Shows "Pay by UPI" on the tracking page once an order is confirmed
+  upiId: '9032752623@ibl',          // e.g. 'name@bank'. Shows "Pay by UPI" as soon as an order is placed
   upiName: 'THE Sarkar',                      // payee name exactly as shown in the UPI app
 
   address: 'Beside Elegance Apartments, Mettukaniguda, Gajularamaram, Hyderabad 500055',

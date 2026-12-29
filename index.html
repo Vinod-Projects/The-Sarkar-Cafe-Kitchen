@@ -85,7 +85,7 @@
         <ol class="steps">
           <li><h3>Fill your cart</h3><p>Add dishes from the menu, then choose delivery or takeaway.</p></li>
           <li><h3>Get your order ID</h3><p>Place the order, then send it to us on WhatsApp with one tap. The message is ready written.</p></li>
-          <li><h3>Pay and track</h3><p>We confirm the final amount, and you pay after that. <a href="/track">Track your order</a> with its ID at any time.</p></li>
+          <li><h3>Pay and track</h3><p>Pay by UPI when you place the order, or pay when you receive it. <a href="/track">Track your order</a> with its ID at any time.</p></li>
         </ol>
       </div>
     </section>
@@ -147,6 +147,19 @@
       <p>Send it to us on WhatsApp so we can confirm it with you.</p>
       <a class="btn btn--main" id="placedWa" target="_blank" rel="noopener">Send on WhatsApp</a>
       <a class="btn btn--line" id="placedTrack">Track this order</a>
+      <div class="upi" id="later" hidden>
+        <h3 id="laterTitle"></h3>
+        <p id="laterText"></p>
+        <button class="btn btn--line" id="payEarly" type="button">Pay by UPI now instead</button>
+      </div>
+      <div class="upi" id="upi" hidden>
+        <h3>Pay by UPI</h3>
+        <p>Amount: <b id="upiAmt"></b></p>
+        <p class="hint" id="payNote"></p>
+        <div id="qr"></div>
+        <p>UPI ID: <b data-show="upiId"></b></p>
+        <div class="actions"><a class="btn btn--line" id="upiLink">Open UPI app</a><button class="btn btn--line" id="copyUpi" type="button">Copy UPI ID</button></div>
+      </div>
     </div>
     <p id="empty">Your cart is empty. Add a dish from the menu to start.</p>
     <form id="checkout" class="form">
@@ -168,6 +181,14 @@
       <label id="forTakeaway">Pickup time<input name="time" type="time" /></label>
       <label id="forOffer" hidden>Day you want this order<input name="day" type="date" max="2027-01-05" /></label>
       <label>Cooking or delivery note (optional)<input name="note" maxlength="260" /></label>
+      <div class="paychoice">
+        <p aria-hidden="true">How would you like to pay?</p>
+        <fieldset class="seg">
+          <legend class="sr">How would you like to pay?</legend>
+          <label><input type="radio" name="pay" value="now" checked /><span>Pay now by UPI</span></label>
+          <label><input type="radio" name="pay" value="later" /><span id="payLater">Pay on delivery</span></label>
+        </fieldset>
+      </div>
       <div class="error" id="formError" role="alert" hidden><p id="errorText"></p><a id="waInstead" target="_blank" rel="noopener" hidden>Send this order on WhatsApp instead</a></div>
       <button class="btn btn--main" id="place" type="submit">Place order</button>
       <button class="btn btn--text" id="clear" type="button">Empty the cart</button>

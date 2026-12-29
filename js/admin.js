@@ -24,6 +24,7 @@
       <p><b>${esc(o.name)}</b>, <a href="tel:+91${o.phone}">${o.phone}</a>${o.address ? `<br>${esc(o.address)}` : ''}${o.note ? `<br>Note: ${esc(o.note)}` : ''}</p>
       ${open ? `<label class="amt">Final amount in rupees${o.total == null ? ` (listed dishes: ${rs(o.subtotal)})` : ''}<input type="number" min="0" step="1" inputmode="numeric" value="${o.total ?? ''}" /></label>` : `<p>Total: <b>${totalText(o)}</b></p>`}
       ${o.status === 'received' && o.mode === 'Delivery' && C.freeDeliveryFrom ? `<p class="hint">${o.subtotal >= C.freeDeliveryFrom ? 'Free delivery.' : `Below ${rs(C.freeDeliveryFrom)}. Add any delivery charge to the amount.`}</p>` : ''}
+      ${o.pay ? `<p><b>${payName(o.pay, o.mode)}.</b>${!open ? '' : o.pay === 'later' ? ' Collect the money when you hand over the order.' : ' Check your UPI app for the payment.'}</p>` : ''}
       <p class="error" hidden></p>
       <div class="actions">${open && next ? `<button class="btn btn--main" type="button" data-to="${next}">${act}</button>` : ''}
         <a class="btn btn--line" href="${waLink(message(o), '91' + o.phone)}" target="_blank" rel="noopener">Message customer</a></div>

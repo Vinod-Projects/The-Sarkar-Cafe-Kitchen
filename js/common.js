@@ -23,6 +23,37 @@ async function api(path, method = 'GET', data) {
 const myOrders = () => { try { const v = JSON.parse(localStorage.getItem('sarkar-orders')); return Array.isArray(v) ? v.filter(x => /^(TSK_\d{4}_\d{3,4}|SK-\w{6})$/.test(x)) : []; } catch { return []; } };
 const saveOrder = id => { try { localStorage.setItem('sarkar-orders', JSON.stringify([id, ...myOrders().filter(x => x !== id)].slice(0, 10))); } catch { /* private mode */ } };
 
+const payName = (p, mode) => p === 'later' ? (mode === 'Delivery' ? 'Pay on delivery' : 'Pay at pickup') : 'Pay now by UPI';
+
+/* Pay by UPI, on the order placed screen and the tracking page. Shown from the moment an order is placed,
+   if config.js has a UPI ID and every dish has a price. Hidden once the order is completed or cancelled.
+   Orders to be paid on delivery or at pickup show that instead, with a button to pay by UPI after all. */
+let payLink = '', payEarly = '';
+function pay(o) {
+  const open = !['done', 'cancelled'].includes(o.status), later = open && o.pay === 'later', upi = !!C.upiId && o.total > 0 && open;
+  const show = upi && (!later || payEarly === o.id), plus = o.status === 'received' && o.mode === 'Delivery' && o.subtotal < C.freeDeliveryFrom;
+  $('#later').hidden = !later;
+  if (later) {
+    $('#laterTitle').textContent = payName('later', o.mode);
+    $('#laterText').textContent = (o.total > 0 ? `Pay ${rs(o.total)}${plus ? ' plus the delivery charge' : ''}` : 'Pay') + (o.mode === 'Delivery' ? ' at your door, in cash or by UPI.' : ' when you collect your order, in cash or by UPI.');
+    $('#payEarly').hidden = !upi || show; $('#payEarly').onclick = () => { payEarly = o.id; pay(o); $('#upiLink').focus(); };
+  }
+  $('#upi').hidden = !show; if (!show) return;
+  const extra = o.total - o.subtotal, early = o.status === 'received';
+  $('#payNote').textContent = plus ? 'This does not include delivery. We will tell you the delivery charge on WhatsApp.'
+    : !early && extra > 0 && o.subtotal > 0 ? `The total is now ${rs(o.total)}. If you already paid ${rs(o.subtotal)}, send only ${rs(extra)} more to the UPI ID below.`
+    : 'Already paid? You do not need to pay again.';
+  const link = `upi://pay?pa=${C.upiId}${C.upiName ? `&pn=${encodeURIComponent(C.upiName)}` : ''}&am=${o.total}&cu=INR&tn=${encodeURIComponent('Order ' + o.id)}`;
+  if (link === payLink) return; payLink = link;
+  $('#upiAmt').textContent = rs(o.total); $('#upiLink').href = link; $('#qr').textContent = '';
+  const qr = () => { const q = window.qrcode(0, 'M'); q.addData(payLink); q.make(); $('#qr').innerHTML = q.createSvgTag({ cellSize: 5, margin: 20, scalable: true, alt: 'UPI payment QR code' }); };
+  if (window.qrcode) return qr();
+  const s = document.createElement('script'); s.src = '/js/vendor/qrcode.js'; s.onload = qr; document.head.append(s);
+}
+$('#copyUpi')?.addEventListener('click', async e => {
+  try { await navigator.clipboard.writeText(C.upiId); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed, use the ID above'; }
+});
+
 /* show the free delivery line wherever it is mentioned */
 $$('[data-free]').forEach(e => { e.hidden = !C.freeDeliveryFrom; e.textContent = `Free delivery within ${C.deliveryKm} km on orders of ${rs(C.freeDeliveryFrom)} or more.`; });
 

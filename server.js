@@ -21,8 +21,10 @@ CREATE TABLE IF NOT EXISTS orders (
   items TEXT NOT NULL, subtotal INTEGER NOT NULL, total INTEGER,
   name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, pickup TEXT NOT NULL, note TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_created ON orders (created);`);
+// pay: 'now' = by UPI, 'later' = on delivery or at pickup. Added after the first orders, which have ''.
+if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
 const q = {
-  add: db.prepare('INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
+  add: db.prepare('INSERT INTO orders (id,client_key,created,mode,status,times,items,subtotal,total,name,phone,address,pickup,note,pay) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
   get: db.prepare('SELECT * FROM orders WHERE id=?'),
   byKey: db.prepare('SELECT * FROM orders WHERE client_key=?'),
   active: db.prepare("SELECT * FROM orders WHERE status NOT IN ('done','cancelled') ORDER BY created"),
@@ -49,7 +51,7 @@ function newId(now) {
 }
 
 /* What a customer can see with the order ID: no name, phone or address. */
-const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup });
+const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay });
 const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
 
 function createOrder(b) {
@@ -67,6 +69,8 @@ function createOrder(b) {
     return { name: d.name, qty: i.qty, price: d.price };
   });
   if (!['Delivery', 'Takeaway'].includes(b.mode)) throw new Bad(400, 'Choose delivery or takeaway.');
+  const pay = b.pay ?? 'now';
+  if (!['now', 'later'].includes(pay)) throw new Bad(400, 'Choose how you want to pay.');
   const delivery = b.mode === 'Delivery';
   const phone = text(b.phone, 20, 'your mobile number', true).replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Bad(400, 'Enter a 10-digit mobile number.');
@@ -75,7 +79,7 @@ function createOrder(b) {
   const now = new Date().toISOString();
   const id = newId(now);
   q.add.run(id, key, now, b.mode, 'received', JSON.stringify({ received: now }), JSON.stringify(items), subtotal, unpriced ? null : subtotal,
-    text(b.name, 80, 'your name', true), phone, delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'));
+    text(b.name, 80, 'your name', true), phone, delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : text(b.time, 20, 'a pickup time', true), text(b.note, 300, 'your note'), pay);
   return forCustomer(q.get.get(id));
 }
 
