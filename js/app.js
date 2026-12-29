@@ -206,5 +206,15 @@
   $('#nav').addEventListener('click', () => toggle(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); });
 
-  setMode(); render();
+  /* ---------- closed now? Orders are still taken, with a notice. Indian time, whatever the phone is set to. ---------- */
+  function closedNotice() {
+    const hour = Math.floor((Date.now() / 36e5 + 5.5) % 24), closed = hour < C.openHour || hour >= C.closeHour;
+    const opens = `${C.openHour % 12 || 12} ${C.openHour < 12 ? 'am' : 'pm'}${hour >= C.closeHour ? ' tomorrow' : ''}`;
+    const text = closed ? `We are closed now. We will confirm your order after ${opens}.` : '';
+    $$('[data-closed]').forEach(e => { e.hidden = !closed; if (e.textContent !== text) e.textContent = text; });
+  }
+  setInterval(closedNotice, 30000);
+  document.addEventListener('visibilitychange', closedNotice);
+
+  setMode(); render(); closedNotice();
 })();

@@ -147,6 +147,7 @@
       <p>Your order ID</p>
       <p class="orderid" id="placedId"></p>
       <p>Send it to us on WhatsApp so we can confirm it with you.</p>
+      <p class="closed" data-closed hidden></p>
       <a class="btn btn--main" id="placedWa" target="_blank" rel="noopener">Send on WhatsApp</a>
       <a class="btn btn--line" id="placedTrack">Track this order</a>
       <button class="btn btn--line" id="moreItems" type="button">Back to menu to add more items</button>
@@ -201,6 +202,7 @@
         </fieldset>
       </div>
       <div class="error" id="formError" role="alert" hidden><p id="errorText"></p><a id="waInstead" target="_blank" rel="noopener" hidden>Send this order on WhatsApp instead</a></div>
+      <p class="closed" data-closed role="status" hidden></p>
       <button class="btn btn--main" id="place" type="submit">Place order</button>
       <button class="btn btn--text" id="clear" type="button">Empty the cart</button>
     </form>

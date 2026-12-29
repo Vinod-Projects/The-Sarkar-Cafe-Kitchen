@@ -169,3 +169,4 @@ select{min-height:44px;padding:8px 12px;border:1px solid rgba(220,178,90,.6);bor
 @keyframes shine{0%,35%{background-position:150% 0,0 0}80%,100%{background-position:-60% 0,0 0}}
 @keyframes sparkle{from{transform:scale(.2) rotate(0);opacity:.2}to{transform:scale(1) rotate(45deg);opacity:1}}
 @media (prefers-reduced-motion:reduce){.btn--festive::before,.btn--festive::after{animation:none}}
+.closed{padding:10px 14px;border-left:3px solid var(--copper);background:rgba(231,154,120,.14);font-weight:500}

@@ -11,6 +11,7 @@ window.SARKAR = {
   address: 'Beside Elegance Apartments, Mettukaniguda, Gajularamaram, Hyderabad 500055',
   mapUrl: 'https://www.google.com/maps/search/?api=1&query=The+Sarkar+Cafe+%26+Kitchen%2C+Beside+Elegance+Apartments%2C+Mettukaniguda%2C+Gajularamaram%2C+Hyderabad+500055',  // a search; replace with your own Google Maps share link
   hours: 'Every day, 11 am to 11 pm',
+  openHour: 11, closeHour: 23,      // the same hours on a 24-hour clock, Indian time. Outside them, orders are taken with a notice
 
   deliveryKm: 2,                    // delivery distance; also change deliveryNote below
   freeDeliveryFrom: 199,            // orders of this many rupees or more are delivered free, 0 = no such offer
