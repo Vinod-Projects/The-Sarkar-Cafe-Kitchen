@@ -1,4 +1,4 @@
-:root{--ground:#2a0508;--cloth:#5c0d15;--deep:#1c0305;--gold:#dcb25a;--gold-hi:#f0d08a;--text:#f7ebd8;--soft:#d9bfae;--rule:rgba(220,178,90,.32);
+:root{--ground:#2a0508;--cloth:#5c0d15;--deep:#1c0305;--gold:#dcb25a;--gold-hi:#f0d08a;--text:#f7ebd8;--soft:#d9bfae;--copper:#e79a78;--rule:rgba(220,178,90,.32);
   --head:'Grenze Gotisch',Georgia,serif;--body:'Mukta',system-ui,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:88px}
@@ -62,7 +62,8 @@ textarea{resize:vertical}::placeholder{color:var(--soft);opacity:1}
 .sec ul{list-style:none;margin:10px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:0 64px}
 .sec li{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid rgba(220,178,90,.16)}
 .name{font-weight:500;line-height:1.3}
-.sec .name{font-size:1.12rem}
+/* menu: dish name white and bold, portion copper and smaller, price gold */
+.sec .name{font-size:1.2rem;font-weight:600;color:#fff}.size>span:first-child{color:var(--copper);font-size:.92rem;font-weight:500}
 .sec .mark{margin-right:-2px}.sizes{display:flex;gap:10px;margin-left:auto}.size{width:104px;display:grid;gap:5px;justify-items:center;font-size:.95rem}.size .price{font-size:1.05rem}
 .price{font-weight:700;color:var(--gold-hi);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ctl{width:104px;display:block}.add{width:100%}.ctl .qty{width:104px}.ctl .qty button{width:38px}
