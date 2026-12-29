@@ -159,3 +159,13 @@ select{min-height:44px;padding:8px 12px;border:1px solid rgba(220,178,90,.6);bor
 .free{color:var(--gold-hi);font-weight:600}
 @media(max-width:350px){.sizes{gap:8px}.size{gap:6px}.size .ctl,.size .ctl .qty{width:84px}.size .ctl .btn{padding-inline:8px}.size .ctl .qty button{width:32px}}
 .feedback{margin-top:24px}
+
+/* New Year offers button: emerald, with a gentle zoom, a passing shine and two sparkles. Rests while pointed at or focused. */
+.btn--festive{position:relative;color:#fff;border-color:var(--gold-hi);background:linear-gradient(110deg,transparent 40%,rgba(255,255,255,.28) 50%,transparent 60%) 150% 0/250% 100% no-repeat,#0b7350;animation:festive 2.8s ease-in-out infinite,shine 2.8s linear infinite}
+.btn--festive::before,.btn--festive::after{content:'';position:absolute;width:18px;height:18px;background:#fff3c4;clip-path:polygon(50% 0,60% 40%,100% 50%,60% 60%,50% 100%,40% 60%,0 50%,40% 40%);animation:sparkle 1.4s ease-in-out infinite alternate;pointer-events:none}
+.btn--festive::before{top:-10px;right:-8px}.btn--festive::after{bottom:-8px;left:-7px;width:14px;height:14px;animation-delay:-1.4s}
+.btn--festive:hover,.btn--festive:focus-visible{animation-play-state:paused;background-color:#0d8a60}
+@keyframes festive{0%,100%{transform:scale(1);box-shadow:0 0 0 rgba(47,214,154,0)}50%{transform:scale(1.05);box-shadow:0 0 20px rgba(47,214,154,.5)}}
+@keyframes shine{0%,35%{background-position:150% 0,0 0}80%,100%{background-position:-60% 0,0 0}}
+@keyframes sparkle{from{transform:scale(.2) rotate(0);opacity:.2}to{transform:scale(1) rotate(45deg);opacity:1}}
+@media (prefers-reduced-motion:reduce){.btn--festive::before,.btn--festive::after{animation:none}}
