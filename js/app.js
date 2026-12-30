@@ -58,8 +58,8 @@
 
   /* ---------- New Year offers ---------- */
   $$('[data-offers]').forEach(e => { e.hidden = !offers.length; });
-  $('#offerList').innerHTML = offers.map(o => `<li><img src="images/offers/${o.photo}.webp" alt="" loading="lazy" />
-    <div class="offer"><h3>${o.title}</h3><p>${mark(o.type)}${o.portion || TYPES[o.type]}</p><b class="price">${rs(o.price)}</b><span class="ctl" data-ctl="${o.id}"></span></div></li>`).join('');
+  $('#offerList').innerHTML = offers.map(o => `<li${o.contents ? ' class="pack"' : ''}><img src="images/offers/${o.photo}.webp" alt="" loading="lazy" />
+    <div class="offer"><h3>${o.title}</h3><p>${mark(o.type)}${o.portion || TYPES[o.type]}</p>${o.contents ? `<p class="offer__in">${o.contents}</p>` : ''}<b class="price">${rs(o.price)}</b><span class="ctl" data-ctl="${o.id}"></span></div></li>`).join('');
   $('#jump').innerHTML = sections.map(s => `<a href="#${s.id}">${s.name}</a>`).join('');
 
   let filter = 'all';

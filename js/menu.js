@@ -86,9 +86,12 @@ window.SARKAR_MENU = [
   { id: 'drinks', name: 'Drinks', items: [] }
 ];
 
-/* New Year offers: [name, type, price, portion, photo in images/offers].
+/* New Year offers: [name, type, price, portion, photo in images/offers, what is in a pack (optional)].
    lastDay: 'YYYY-MM-DD' takes the offers down after that day. '' keeps them up until you remove them. */
 window.SARKAR_OFFERS = { lastDay: '2027-01-05', items: [
+  ['Mixed Party Pack', 'nonveg', 1199, 'Serves 5 to 6', 'mixed-party-pack', 'Chicken Dum Biryani (Full), Paneer Kaju Biryani (Full), Chicken Wings, Paneer Tikka, Veg Manchurian, Chicken Manchurian and a 1.5 litre cool drink'],
+  ['Chicken Party Pack', 'nonveg', 999, 'Serves 5 to 6', 'chicken-party-pack', 'Chicken Biryani Family Pack, Chicken Joints, Chicken Wings, Chilli Chicken or Chicken Manchurian (write your choice in the order note) and a 1.5 litre cool drink'],
+  ['Veg Party Pack', 'veg', 999, 'Serves 5 to 6', 'veg-party-pack', 'Paneer Kaju Biryani Family Pack, Veg Manchurian, Paneer Tikka and a 1.5 litre cool drink'],
   ['Chicken Kabab', 'nonveg', 100, '6 pieces', 'chicken-kabab'],
   ['Reshmi Kabab', 'nonveg', 100, '6 pieces', 'reshmi-kabab'],
   ['Chicken Wings', 'nonveg', 140, '4 pieces', 'wings'],
@@ -113,9 +116,9 @@ window.SARKAR_BUILD = () => {
     return { id, name, type, sizes };
   }) })).filter(s => s.items.length);
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), { lastDay, items } = window.SARKAR_OFFERS;
-  const offerRows = lastDay && today > lastDay ? [] : items.map(([name, type, single, portion, photo]) => edited({ item: 'offer-' + slug(name), section: 'offers', name, type, single, full: null, portion, photo }));
-  const offers = offerRows.filter(r => !r.removed).map(({ item, name, type, single, portion, photo }) =>
-    ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, offer: true }));
+  const offerRows = lastDay && today > lastDay ? [] : items.map(([name, type, single, portion, photo, contents]) => edited({ item: 'offer-' + slug(name), section: 'offers', name, type, single, full: null, portion, photo, contents }));
+  const offers = offerRows.filter(r => !r.removed).map(({ item, name, type, single, portion, photo, contents }) =>
+    ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, contents, offer: true }));
   return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers], rows: [...rows, ...offerRows] };
 };
 
