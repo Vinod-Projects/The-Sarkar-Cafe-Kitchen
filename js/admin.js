@@ -61,12 +61,21 @@
       <p class="hint">A visitor is one browser on one phone or computer. Someone who comes back is counted once in each total. Devices that have signed in here are not counted. Cancelled orders are left out.</p>`;
   }
   /* Menu tab: one switch per dish */
-  const { sections, offers } = window.SARKAR_BUILD();
-  const groups = [...(offers.length ? [{ name: 'New Year offers', items: offers.map(o => ({ id: o.item, name: o.title })) }] : []), ...sections];
-  $('#stockList').innerHTML = groups.map(g => `<section class="stock"><h2>${g.name}</h2>${g.items.map(i => `<label class="stock__row" data-name="${esc(i.name.toLowerCase())}"><span>${esc(i.name)}</span><b></b><input type="checkbox" role="switch" value="${i.id}" aria-label="${esc(i.name)} in stock" /></label>`).join('')}</section>`).join('');
+  let rows = [], out = [], editing = null;
+  const priceText = r => r.single == null ? 'No price' : r.full == null ? rs(r.single) : `${rs(r.single)} / ${rs(r.full)}`;
+  const stockRow = r => `<div class="stock__row" data-name="${esc(r.name.toLowerCase())}"><div><span>${esc(r.name)}</span><small>${priceText(r)}${r.removed ? '' : ', '}<b></b></small></div>${r.removed
+    ? `<button class="btn btn--line" type="button" data-back="${r.item}" aria-label="Put back ${esc(r.name)}">Put back</button>`
+    : `<button class="btn btn--line" type="button" data-edit="${r.item}" aria-label="Edit ${esc(r.name)}">Edit</button><input type="checkbox" role="switch" value="${r.item}" aria-label="${esc(r.name)} in stock" />`}</div>`;
+  function drawMenu(v) {
+    if (v.edits) window.SARKAR_EDITS = v.edits;
+    rows = window.SARKAR_BUILD().rows; out = v.out;
+    const live = rows.filter(r => !r.removed), group = (name, list) => list.length ? `<section class="stock"><h2>${name}</h2>${list.map(stockRow).join('')}</section>` : '';
+    $('#stockList').innerHTML = group('New Year offers', live.filter(r => r.section === 'offers')) + window.SARKAR_MENU.map(s => group(s.name, live.filter(r => r.section === s.id))).join('') + group('Removed dishes', rows.filter(r => r.removed));
+    drawStock(out); findDish();
+  }
   function drawStock(out) {
     let n = 0;
-    $$('#stockList input').forEach(c => { const off = out.includes(c.value); n += off; c.checked = !off; c.previousElementSibling.textContent = off ? 'Out of stock' : 'In stock'; c.parentElement.classList.toggle('is-out', off); });
+    $$('#stockList input').forEach(c => { const off = out.includes(c.value); n += off; c.checked = !off; $('b', c.parentElement).textContent = off ? 'Out of stock' : 'In stock'; c.parentElement.classList.toggle('is-out', off); });
     $('#outCount').textContent = n ? `${n} ${n === 1 ? 'dish is' : 'dishes are'} out of stock` : 'Everything is in stock';
   }
   $('#stockList').addEventListener('change', async e => {
@@ -75,9 +84,43 @@
     catch (err) { c.checked = !c.checked; error(err.message); if (err.status === 401) load(); }
     c.disabled = false; c.focus();
   });
-  $('#findDish').addEventListener('input', () => {
+  function findDish() {
     const words = $('#findDish').value.toLowerCase().split(/\s+/).filter(Boolean);
     $$('.stock').forEach(s => { const rows = $$('.stock__row', s); rows.forEach(r => { r.hidden = !words.every(w => r.dataset.name.includes(w)); }); s.hidden = rows.every(r => r.hidden); });
+  }
+  $('#findDish').addEventListener('input', findDish);
+
+  /* Add a dish, change a price or name, remove a dish or put it back */
+  const dish = $('#dish'), df = $('#dishForm'), dishError = m => { $('#dishError').textContent = m || ''; $('#dishError').hidden = !m; };
+  df.elements.section.innerHTML = window.SARKAR_MENU.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  function openDish(r) {
+    editing = r; df.reset(); dishError('');
+    const offer = r?.section === 'offers';
+    $('#dishTitle').textContent = r ? r.name : 'Add a new dish';
+    $('#forSection').hidden = !!r; ['#forName', '#forType', '#forFull'].forEach(s => { $(s).hidden = offer; });
+    $('#singleLabel').textContent = offer ? 'Offer price in rupees' : 'Price in rupees (single, if it has two sizes)';
+    $('#removeDish').hidden = !r; $('#saveDish').textContent = r ? 'Save' : 'Add to the menu';
+    if (r) { df.elements.name.value = r.name; df.elements.type.value = r.type; df.elements.single.value = r.single ?? ''; df.elements.full.value = r.full ?? ''; }
+    dish.showModal();
+  }
+  async function saveDish(d, focus) {
+    const btns = $$('button', df); btns.forEach(b => { b.disabled = true; });
+    try { drawMenu(await api('/admin/dish', 'POST', d)); dish.close(); error(''); $(focus)?.focus(); }
+    catch (err) { if (dish.open) dishError(err.message); else error(err.message); if (err.status === 401) { dish.close(); load(); } }
+    btns.forEach(b => { b.disabled = false; });
+  }
+  df.addEventListener('submit', e => {
+    e.preventDefault(); const f = df.elements;
+    saveDish({ item: editing?.item, section: f.section.value, name: f.name.value, type: f.type.value, single: Number(f.single.value), full: f.full.value ? Number(f.full.value) : null }, editing ? `[data-edit="${editing.item}"]` : '#addDish');
+  });
+  const whole = (r, removed) => ({ item: r.item, name: r.name, type: r.type, single: r.single, full: r.full, removed });
+  $('#removeDish').addEventListener('click', () => { if (confirm(`Remove ${editing.name} from the menu? You can put it back later from Removed dishes.`)) saveDish(whole(editing, true), '#findDish'); });
+  $('#addDish').addEventListener('click', () => openDish(null));
+  $('#closeDish').addEventListener('click', () => dish.close());
+  $('#stockList').addEventListener('click', e => {
+    const b = e.target.closest('[data-edit],[data-back]'); if (!b) return;
+    const r = rows.find(r => r.item === (b.dataset.edit || b.dataset.back));
+    if (b.dataset.edit) openDish(r); else saveDish(whole(r, false), `[data-edit="${r.item}"]`);
   });
 
   async function load() {
@@ -87,7 +130,7 @@
     $('#visits').hidden = !visits; $('#tickets').hidden = visits || show === 'menu';
     if (show === 'menu') {
       ['#dates', '#sum', '#none'].forEach(s => { $(s).hidden = true; });
-      try { const s = await api('/admin/stock'); if (show === 'menu') { drawStock(s.out); error(''); } }
+      try { const s = await api('/admin/stock'); if (show === 'menu') { drawMenu(s); error(''); } }
       catch (e) { if (e.status === 401) return signedIn(false); error(e.message); }
       return;
     }

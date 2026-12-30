@@ -81,7 +81,9 @@ window.SARKAR_MENU = [
     ['Kaju Paneer Butter Masala', 'veg', 220, 430],
     ['Butter Naan (1 piece)', 'veg', 49],
     ['Chapathi (1 piece)', 'veg', 39]
-  ]}
+  ]},
+  // Filled from the admin panel. A part of the menu with no dishes stays hidden from customers.
+  { id: 'drinks', name: 'Drinks', items: [] }
 ];
 
 /* New Year offers: [name, type, price, portion, photo in images/offers].
@@ -96,17 +98,23 @@ window.SARKAR_OFFERS = { lastDay: '2027-01-05', items: [
   ['Paneer Manchurian', 'veg', 149, '', 'paneer-manchurian']
 ]};
 
-/* Turns the lists above into things that can be ordered. Used by the pages and by server.js. */
+/* Turns the lists above into things that can be ordered. Used by the pages and by server.js.
+   SARKAR_EDITS holds the changes made in the admin panel (prices, new and removed dishes). server.js adds it to the end of this file,
+   and it wins over the lists above. */
 window.SARKAR_BUILD = () => {
   const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
-  const sections = window.SARKAR_MENU.map(s => ({ id: s.id, name: s.name, items: s.items.map(([name, type, single, full]) => {
-    const id = s.id + '-' + slug(name);
+  const edits = window.SARKAR_EDITS || [], edited = r => ({ ...r, ...edits.find(e => e.item === r.item) });
+  const rows = window.SARKAR_MENU.flatMap(s => [
+    ...s.items.map(([name, type, single, full]) => edited({ item: s.id + '-' + slug(name), section: s.id, name, type, single, full: full ?? null })),
+    ...edits.filter(e => e.added && e.section === s.id)]);
+  const sections = window.SARKAR_MENU.map(s => ({ id: s.id, name: s.name, items: rows.filter(r => r.section === s.id && !r.removed).map(({ item: id, name, type, single, full }) => {
     const sizes = full == null ? [{ id, item: id, name, type, price: single, size: '' }]
       : [{ id, item: id, name: name + ' (Single)', type, price: single, size: 'Single' }, { id: id + '-full', item: id, name: name + ' (Full)', type, price: full, size: 'Full' }];
     return { id, name, type, sizes };
-  }) }));
+  }) })).filter(s => s.items.length);
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), { lastDay, items } = window.SARKAR_OFFERS;
-  const offers = lastDay && today > lastDay ? [] : items.map(([name, type, price, portion, photo]) =>
-    ({ id: 'offer-' + slug(name), item: 'offer-' + slug(name), name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price, portion, photo, offer: true }));
-  return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers] };
+  const offerRows = lastDay && today > lastDay ? [] : items.map(([name, type, single, portion, photo]) => edited({ item: 'offer-' + slug(name), section: 'offers', name, type, single, full: null, portion, photo }));
+  const offers = offerRows.filter(r => !r.removed).map(({ item, name, type, single, portion, photo }) =>
+    ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, offer: true }));
+  return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers], rows: [...rows, ...offerRows] };
 };

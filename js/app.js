@@ -7,6 +7,10 @@
   const openWa = text => { if (!window.open(waLink(text), '_blank')) location.href = waLink(text); };
   $('#chat').href = waLink('Hello, I have a question for The Sarkar Cafe & Kitchen.');
 
+  // the dish named at the top of the page always shows its menu price
+  const star = byId.get('biryani-chicken-dum-biryani');
+  $('#star').hidden = !star?.price; if (star?.price) $('#starPrice').textContent = rs(star.price);
+
   /* ---------- cart state ---------- */
   const KEY = 'sarkar-cart';
   let cart = {};
@@ -173,7 +177,7 @@
     const changing = editing;
     btn.disabled = true; btn.textContent = changing ? 'Updating your order' : 'Placing your order';
     try {
-      const sent = changing ? savedKeys()[changing] : key, o = await api(changing ? `/orders/${changing}/change` : '/orders', 'POST', { ...f, key: sent, items: s.lines.map(l => ({ id: l.id, qty: l.qty })) });
+      const sent = changing ? savedKeys()[changing] : key, o = await api(changing ? `/orders/${changing}/change` : '/orders', 'POST', { ...f, key: sent, items: s.lines.map(l => ({ id: l.id, qty: l.qty, price: l.price })) });
       saveOrder(o.id); saveKey(o.id, sent);
       last = { id: o.id, cart: { ...cart } }; setEditing(''); canEdit(!!savedKeys()[o.id]);
       $('#placedId').textContent = o.id;

@@ -20,7 +20,7 @@ Restart the server after editing either file, because it checks prices itself.
 Placing an order saves it and gives the customer an ID such as `TSK_2912_001`: day, month, then that day's order number. They then send it on WhatsApp.
 Customers choose to pay now by UPI, or on delivery or at pickup. The site cannot see payments, so check your UPI app.
 In the admin panel you confirm the final amount and move the order along; the tracking page updates every 15 seconds.
-The Menu tab of the admin panel marks dishes out of stock; customers then cannot order them. To change names or prices, edit `js/menu.js`.
+The Menu tab of the admin panel marks dishes out of stock, changes prices and names, and adds or removes dishes. These changes are kept in the orders database and win over `js/menu.js`.
 The Visitors tab of the admin panel counts visitors, page views and orders per day. It keeps a random ID per browser, not names, numbers or IP addresses.
 Anyone with an order ID can see its dishes, total and status, but not the name, phone or address.
 Only the phone that placed an order can change its payment choice, or its dishes until you confirm it.

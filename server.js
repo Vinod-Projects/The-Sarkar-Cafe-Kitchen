@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS orders (
   name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, pickup TEXT NOT NULL, note TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_created ON orders (created);
 CREATE TABLE IF NOT EXISTS out_of_stock (item TEXT PRIMARY KEY, since TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS menu_edits (item TEXT PRIMARY KEY, section TEXT NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL,
+  single INTEGER NOT NULL, full INTEGER, added INTEGER NOT NULL, removed INTEGER NOT NULL, changed TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS visits (day TEXT, visitor TEXT, page TEXT, views INTEGER NOT NULL, PRIMARY KEY (day, visitor, page)) WITHOUT ROWID;`);
 // pay: 'now' = by UPI, 'later' = on delivery or at pickup. Added after the first orders, which have ''.
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
@@ -36,6 +38,9 @@ const q = {
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
   change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, edited=? WHERE id=?'),
+  edits: db.prepare('SELECT item, section, name, type, single, full, added, removed FROM menu_edits ORDER BY rowid'),
+  saveDish: db.prepare(`INSERT INTO menu_edits VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (item) DO UPDATE SET
+    name=excluded.name, type=excluded.type, single=excluded.single, full=excluded.full, removed=excluded.removed, changed=excluded.changed`),
   outList: db.prepare('SELECT item FROM out_of_stock'),
   outAdd: db.prepare('INSERT OR IGNORE INTO out_of_stock VALUES (?,?)'),
   outRemove: db.prepare('DELETE FROM out_of_stock WHERE item=?'),
@@ -82,6 +87,28 @@ function setStock(b) {
   return { out: outOfStock() };
 }
 
+/* Prices, new dishes and removed dishes from the admin panel. Kept in the database and laid over js/menu.js. */
+const loadEdits = () => { box.window.SARKAR_EDITS = q.edits.all().map(r => ({ ...r })); };
+loadEdits();
+function saveDish(b) {
+  const rows = box.window.SARKAR_BUILD().rows, old = b.item == null ? null : rows.find(r => r.item === b.item);
+  if (b.item != null && !old) throw new Bad(400, 'That dish is not on the menu. Reload the page.');
+  const offer = old?.section === 'offers', section = old ? old.section : b.section;
+  if (!old && !box.window.SARKAR_MENU.some(s => s.id === section)) throw new Bad(400, 'Choose a part of the menu.');
+  const name = offer ? old.name : text(b.name, 60, 'the dish name', true).replace(/\s+/g, ' '), type = offer ? old.type : b.type;
+  if (/[<>"`\\]/.test(name)) throw new Bad(400, 'Leave out < > " ` and \\ from the dish name.');
+  if (!['veg', 'egg', 'nonveg'].includes(type)) throw new Bad(400, 'Choose veg, egg or non-veg.');
+  const price = (v, label) => { if (!Number.isInteger(v) || v < 1 || v > 100000) throw new Bad(400, `Enter ${label} in whole rupees.`); return v; };
+  const single = price(b.single, 'the price'), full = offer || b.full == null ? null : price(b.full, 'the full price');
+  if (full != null && full < single) throw new Bad(400, 'The full price is lower than the single price. Check both.');
+  const removed = b.removed === true;
+  if (!removed && !offer && rows.some(r => r !== old && r.section === section && !r.removed && r.name.toLowerCase() === name.toLowerCase())) throw new Bad(400, `${name} is already in this part of the menu.`);
+  q.saveDish.run(old ? old.item : `${section}-new-${crypto.randomBytes(4).toString('hex')}`, section, name, type, single, full, old && !old.added ? 0 : 1, removed ? 1 : 0, new Date().toISOString());
+  loadEdits();
+  return stockReport();
+}
+const stockReport = () => ({ out: outOfStock(), edits: box.window.SARKAR_EDITS });
+
 /* Checks what the customer sent, for a new order or a change to one. Prices come from the menu, never from the browser. */
 function readOrder(b) {
   const DISHES = dishes();
@@ -92,6 +119,7 @@ function readOrder(b) {
     if (!d || used.has(i.id)) throw new Bad(400, 'The menu has changed. Reload the page and check your cart.');
     if (out.has(d.item)) throw new Bad(400, `Sorry, ${d.name} is out of stock. Remove it from your cart to continue.`);
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > 200) throw new Bad(400, `Check the quantity of ${d.name}.`);
+    if (i.price !== undefined && i.price !== d.price) throw new Bad(400, `The price of ${d.name} is now ₹${d.price}. Reload the page to see the new price. Your cart is kept.`);
     used.add(i.id);
     return { name: d.name, qty: i.qty, price: d.price };
   });
@@ -231,7 +259,8 @@ async function api(req, res, url) {
   if (url.pathname.startsWith('/api/admin/')) {
     requireAdmin(req);
     if (at === 'POST /api/admin/logout') { sessions.delete(sid(req)); res.setHeader('Set-Cookie', cookie('', 0)); return [200, { ok: true }]; }
-    if (at === 'GET /api/admin/stock') return [200, { out: outOfStock() }];
+    if (at === 'GET /api/admin/stock') return [200, stockReport()];
+    if (at === 'POST /api/admin/dish') return [200, saveDish(await body(req))];
     if (at === 'POST /api/admin/stock') return [200, setStock(await body(req))];
     if (at === 'GET /api/admin/visits') return [200, visitReport()];
     if (at === 'GET /api/admin/orders') {
@@ -252,6 +281,7 @@ function file(req, res, p) {
   fs.readFile(path.join(ROOT, type ? rel : 'none'), (err, data) => {
     if (!type || err) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('Page not found'); }
     res.writeHead(200, { 'Content-Type': type, 'Cache-Control': rel.startsWith('images/') ? 'public, max-age=86400' : 'no-cache' });
+    if (rel === 'js/menu.js') data = `${data}\nwindow.SARKAR_EDITS = ${JSON.stringify(box.window.SARKAR_EDITS)};\n`;
     res.end(req.method === 'HEAD' ? undefined : data);
   });
 }

@@ -34,11 +34,30 @@
       <div id="stock" hidden>
         <p class="sum" id="outCount" role="status"></p>
         <p class="hint">Switch a dish off when it runs out. Customers see "Out of stock" within a minute and cannot order it. It stays off until you switch it on again.</p>
+        <button class="btn btn--main" id="addDish" type="button">Add a new dish</button>
         <label class="stock__find">Find a dish<input id="findDish" type="search" autocomplete="off" /></label>
         <div id="stockList"></div>
       </div>
     </div>
   </main>
+  <dialog class="cart" id="dish" aria-labelledby="dishTitle">
+    <div class="cart__head"><h2 id="dishTitle"></h2><button class="btn btn--line" id="closeDish" type="button">Close</button></div>
+    <form id="dishForm" class="form">
+      <label id="forSection">Part of the menu<select name="section"></select></label>
+      <label id="forName">Dish name<input name="name" required maxlength="60" autocomplete="off" /></label>
+      <fieldset class="seg" id="forType">
+        <legend class="sr">Veg, egg or non-veg</legend>
+        <label><input type="radio" name="type" value="veg" required /><span>Veg</span></label>
+        <label><input type="radio" name="type" value="egg" /><span>Egg</span></label>
+        <label><input type="radio" name="type" value="nonveg" /><span>Non-veg</span></label>
+      </fieldset>
+      <label><span id="singleLabel">Price in rupees (single, if it has two sizes)</span><input name="single" type="number" min="1" max="100000" step="1" inputmode="numeric" required /></label>
+      <label id="forFull">Full price in rupees (leave empty if it has one size)<input name="full" type="number" min="1" max="100000" step="1" inputmode="numeric" /></label>
+      <p class="error" id="dishError" role="alert" hidden></p>
+      <button class="btn btn--main" id="saveDish" type="submit">Save</button>
+      <button class="btn btn--text" id="removeDish" type="button">Remove from the menu</button>
+    </form>
+  </dialog>
   <script src="/js/config.js?v=2"></script><script src="/js/menu.js?v=2"></script><script src="/js/common.js?v=2"></script><script src="/js/admin.js?v=2"></script>
 </body>
 </html>
