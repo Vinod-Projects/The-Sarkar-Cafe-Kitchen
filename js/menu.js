@@ -118,17 +118,19 @@ window.SARKAR_BUILD = () => {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), { lastDay, items } = window.SARKAR_OFFERS;
   const offerRows = lastDay && today > lastDay ? [] : items.map(([name, type, single, portion, photo, contents]) => edited({ item: 'offer-' + slug(name), section: 'offers', name, type, single, full: null, portion, photo, contents }));
   const offers = offerRows.filter(r => !r.removed).map(({ item, name, type, single, portion, photo, contents }) =>
-    ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, contents, offer: true }));
+    ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, contents, noCoupon: !!contents, offer: true }));
   return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers], rows: [...rows, ...offerRows] };
 };
 
-/* Checks a coupon code. Used by the checkout and again by server.js, so both always agree. */
-window.SARKAR_COUPON = (typed, subtotal) => {
+/* Checks a coupon code. Used by the checkout and again by server.js, so both always agree.
+   lines: [{ price, qty, noCoupon }]. Party packs are left out of the discount and of the minimum. */
+window.SARKAR_COUPON = (typed, lines) => {
   const c = window.SARKAR.coupon, code = String(typed || '').trim().toUpperCase(), IST = { timeZone: 'Asia/Kolkata' };
   if (!code) return { code: '', off: 0 };
   if (!c?.code || code !== c.code) return { code: '', off: 0, error: 'That coupon code is not valid.' };
   if (new Date().toLocaleDateString('en-CA', IST) > c.lastDay)
     return { code: '', off: 0, error: `${code} ended on ${new Date(c.lastDay + 'T12:00:00+05:30').toLocaleDateString('en-IN', { ...IST, day: 'numeric', month: 'long' })}.` };
-  if (!(subtotal > c.above)) return { code: '', off: 0, error: `${code} works on orders above ₹${c.above}.` };
-  return { code, off: Math.round(subtotal * c.percent / 100) };
+  const packs = lines.some(l => l.noCoupon), amount = lines.reduce((n, l) => n + (l.noCoupon ? 0 : (l.price || 0) * l.qty), 0);
+  if (!(amount > c.above)) return { code: '', off: 0, error: packs ? `${code} does not apply to party packs. It needs other dishes above ₹${c.above}.` : `${code} works on orders above ₹${c.above}.` };
+  return { code, off: Math.round(amount * c.percent / 100), packs };
 };

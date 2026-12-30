@@ -19,6 +19,7 @@ window.SARKAR = {
   minOrder: 0,                      // smaller delivery orders are refused, 0 = accept any
   deliveryNote: 'We deliver within 2 km of the cafe. Farther away? Choose takeaway, or ask about a bulk order.',
   // Coupon for the whole bill, before delivery. Works on orders above this many rupees, up to the end of lastDay (Indian time).
+  // Party packs are left out: they get no discount and do not count towards the amount.
   // The ribbon on the main page shows it. code: '' = no coupon. Restart the server after a change
   coupon: { code: 'NEWYEAR', percent: 5, above: 199, lastDay: '2027-01-05' },
   bulkNote: 'We deliver bulk orders all over Hyderabad.',

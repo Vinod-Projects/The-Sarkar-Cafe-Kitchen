@@ -133,7 +133,7 @@ function readOrder(b) {
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Bad(400, 'Enter a 10-digit mobile number.');
   const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
   if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
-  const coupon = box.window.SARKAR_COUPON(text(b.coupon, 20, 'the coupon code'), subtotal);
+  const coupon = box.window.SARKAR_COUPON(text(b.coupon, 20, 'the coupon code'), b.items.map(i => ({ price: DISHES.get(i.id).price, qty: i.qty, noCoupon: DISHES.get(i.id).noCoupon })));
   if (coupon.error) throw new Bad(400, coupon.error);
   return [JSON.stringify(items), subtotal, unpriced ? null : subtotal - coupon.off, text(b.name, 80, 'your name', true), phone,
     delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : pickupTime(b.time), text(b.note, 300, 'your note'), pay, coupon.code, coupon.off];

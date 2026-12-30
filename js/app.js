@@ -22,8 +22,8 @@
   const summary = () => {
     const lines = [...byId.values()].filter(i => cart[i.id]).map(i => ({ ...i, qty: cart[i.id] }));
     const subtotal = lines.reduce((n, l) => n + (l.price || 0) * l.qty, 0), unpriced = lines.some(l => l.price == null);
-    const c = window.SARKAR_COUPON(coupon, subtotal);
-    return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, coupon: c.code, discount: c.off, couponError: c.error, total: unpriced ? null : subtotal - c.off };
+    const c = window.SARKAR_COUPON(coupon, lines);
+    return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, coupon: c.code, discount: c.off, couponError: c.error, couponPacks: c.packs, total: unpriced ? null : subtotal - c.off };
   };
   // Set while the customer changes an order they have placed: its ID. Kept over a page refresh, like the cart.
   const EDIT = 'sarkar-editing';
@@ -100,7 +100,7 @@
     $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}${out.has(l.item) ? '<br><span class="out">Out of stock</span>' : ''}</span>${out.has(l.item) ? `<button type="button" class="btn btn--line" data-id="${l.id}" data-d="-200" aria-label="Remove ${l.name}">Remove</button>` : controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
     $('#offLine').hidden = !s.discount; $('#offName').textContent = `Coupon ${s.coupon}, ${C.coupon?.percent}% off`; $('#off').textContent = '−' + rs(s.discount);
     $('#coupon').readOnly = !!coupon; $('#applyCoupon').textContent = coupon ? 'Remove' : 'Apply';
-    couponNote(coupon ? s.couponError || `${s.coupon} applied. You save ${rs(s.discount)}.` : '', !!s.couponError);
+    couponNote(coupon ? s.couponError || `${s.coupon} applied${s.couponPacks ? ' to everything except party packs' : ''}. You save ${rs(s.discount)}.` : '', !!s.couponError);
     $('#total').textContent = totalText(s); $('#priceNote').hidden = !s.unpriced;
     $('#formError').hidden = true;
     const short = C.freeDeliveryFrom - s.subtotal;
@@ -112,7 +112,7 @@
   /* ---------- coupon ---------- */
   function couponNote(m, bad) { const e = $('#couponNote'); e.textContent = m; e.hidden = !m; e.classList.toggle('error', !!bad); }
   function applyCoupon() {
-    const typed = $('#coupon').value, c = window.SARKAR_COUPON(typed, summary().subtotal);
+    const typed = $('#coupon').value, c = window.SARKAR_COUPON(typed, summary().lines);
     if (!typed.trim()) { couponNote('Enter the coupon code.', true); return false; }
     if (c.error) { couponNote(c.error, true); return false; }
     coupon = c.code; $('#coupon').value = c.code; render(); return true;
@@ -120,12 +120,12 @@
   const setCoupon = code => { coupon = code || ''; $('#coupon').value = coupon; };
   $('#applyCoupon').addEventListener('click', () => { if (coupon) { setCoupon(''); render(); $('#coupon').focus(); } else applyCoupon(); });
   $('#coupon').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!coupon) applyCoupon(); } });
-  const live = C.coupon?.code && !window.SARKAR_COUPON(C.coupon.code, Infinity).error;
+  const live = C.coupon?.code && !window.SARKAR_COUPON(C.coupon.code, [{ price: Infinity, qty: 1 }]).error;
   $('#couponBox').hidden = !live;
   if (live) {
     const until = new Date(C.coupon.lastDay + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
-    $('#couponHint').textContent = `Use ${C.coupon.code} for ${C.coupon.percent}% off orders above ${rs(C.coupon.above)}, up to ${until}.`;
-    const text = `<span>New Year offer: ${C.coupon.percent}% off on orders above ${rs(C.coupon.above)}. Use code <b>${C.coupon.code}</b> at checkout. Valid up to ${until}.</span>`;
+    $('#couponHint').textContent = `Use ${C.coupon.code} for ${C.coupon.percent}% off orders above ${rs(C.coupon.above)}, up to ${until}. Party packs are not included.`;
+    const text = `<span>New Year offer: ${C.coupon.percent}% off on orders above ${rs(C.coupon.above)}. Use code <b>${C.coupon.code}</b> at checkout. Valid up to ${until}. Not valid on party packs.</span>`;
     $('#ribbonText').innerHTML = text + text.replace('<span', '<span aria-hidden="true"').repeat(7);   // copies make the loop seamless
     $('#ribbon').hidden = false;
   }
