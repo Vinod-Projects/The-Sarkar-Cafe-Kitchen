@@ -21,7 +21,7 @@
     <p class="error" id="err" role="alert" hidden></p>
     <div id="board" hidden>
       <div class="board__head"><h1>Orders</h1>
-        <div class="seg" id="show" role="group" aria-label="What to show"><button type="button" data-v="active" aria-pressed="true">Active now</button><button type="button" data-v="dates" aria-pressed="false">By date</button><button type="button" data-v="visits" aria-pressed="false">Visitors</button></div></div>
+        <div class="seg" id="show" role="group" aria-label="What to show"><button type="button" data-v="active" aria-pressed="true">Active now</button><button type="button" data-v="dates" aria-pressed="false">By date</button><button type="button" data-v="visits" aria-pressed="false">Visitors</button><button type="button" data-v="menu" aria-pressed="false">Menu</button></div></div>
       <div id="dates" class="dates" hidden>
         <label>From<input id="from" type="date" /></label>
         <label>To<input id="to" type="date" /></label>
@@ -31,8 +31,14 @@
       <p id="none" hidden></p>
       <div id="tickets"></div>
       <div id="visits" hidden></div>
+      <div id="stock" hidden>
+        <p class="sum" id="outCount" role="status"></p>
+        <p class="hint">Switch a dish off when it runs out. Customers see "Out of stock" within a minute and cannot order it. It stays off until you switch it on again.</p>
+        <label class="stock__find">Find a dish<input id="findDish" type="search" autocomplete="off" /></label>
+        <div id="stockList"></div>
+      </div>
     </div>
   </main>
-  <script src="/js/config.js?v=2"></script><script src="/js/common.js?v=2"></script><script src="/js/admin.js?v=2"></script>
+  <script src="/js/config.js?v=2"></script><script src="/js/menu.js?v=2"></script><script src="/js/common.js?v=2"></script><script src="/js/admin.js?v=2"></script>
 </body>
 </html>

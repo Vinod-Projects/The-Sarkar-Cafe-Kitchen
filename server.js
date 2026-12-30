@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS orders (
   items TEXT NOT NULL, subtotal INTEGER NOT NULL, total INTEGER,
   name TEXT NOT NULL, phone TEXT NOT NULL, address TEXT NOT NULL, pickup TEXT NOT NULL, note TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS orders_created ON orders (created);
+CREATE TABLE IF NOT EXISTS out_of_stock (item TEXT PRIMARY KEY, since TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS visits (day TEXT, visitor TEXT, page TEXT, views INTEGER NOT NULL, PRIMARY KEY (day, visitor, page)) WITHOUT ROWID;`);
 // pay: 'now' = by UPI, 'later' = on delivery or at pickup. Added after the first orders, which have ''.
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
@@ -35,6 +36,9 @@ const q = {
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
   change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, edited=? WHERE id=?'),
+  outList: db.prepare('SELECT item FROM out_of_stock'),
+  outAdd: db.prepare('INSERT OR IGNORE INTO out_of_stock VALUES (?,?)'),
+  outRemove: db.prepare('DELETE FROM out_of_stock WHERE item=?'),
   visit: db.prepare('INSERT INTO visits VALUES (?,?,?,1) ON CONFLICT DO UPDATE SET views=views+1'),
   visitors: db.prepare('SELECT COUNT(DISTINCT visitor) n FROM visits WHERE day>=?'),
   visitDays: db.prepare('SELECT day, COUNT(DISTINCT visitor) visitors, SUM(views) views FROM visits WHERE day>=? GROUP BY day'),
@@ -70,14 +74,23 @@ function pickupTime(v) {
   return t;
 }
 
+/* Dishes the admin has switched off. One switch covers both sizes of a dish. */
+const outOfStock = () => q.outList.all().map(r => r.item);
+function setStock(b) {
+  if (typeof b.out !== 'boolean' || ![...dishes().values()].some(d => d.item === b.item)) throw new Bad(400, 'That dish is not on the menu. Reload the page.');
+  if (b.out) q.outAdd.run(b.item, new Date().toISOString()); else q.outRemove.run(b.item);
+  return { out: outOfStock() };
+}
+
 /* Checks what the customer sent, for a new order or a change to one. Prices come from the menu, never from the browser. */
 function readOrder(b) {
   const DISHES = dishes();
   if (!Array.isArray(b.items) || !b.items.length || b.items.length > DISHES.size) throw new Bad(400, 'Your cart is empty.');
-  const used = new Set();
+  const used = new Set(), out = new Set(outOfStock());
   const items = b.items.map(i => {
     const d = DISHES.get(i?.id);
     if (!d || used.has(i.id)) throw new Bad(400, 'The menu has changed. Reload the page and check your cart.');
+    if (out.has(d.item)) throw new Bad(400, `Sorry, ${d.name} is out of stock. Remove it from your cart to continue.`);
     if (!Number.isInteger(i.qty) || i.qty < 1 || i.qty > 200) throw new Bad(400, `Check the quantity of ${d.name}.`);
     used.add(i.id);
     return { name: d.name, qty: i.qty, price: d.price };
@@ -205,6 +218,7 @@ async function api(req, res, url) {
     q.setPay.run(pay, o.id);
     return [200, forCustomer(q.get.get(o.id))];
   }
+  if (at === 'GET /api/stock') return [200, { out: outOfStock() }];
   if (at === 'POST /api/visit') { limit('visit', ip, 300, 10); countVisit(await body(req), req.headers['user-agent']); return [200, { ok: true }]; }
   if (at === 'POST /api/admin/login') {
     limit('login', ip, 10, 15);
@@ -217,6 +231,8 @@ async function api(req, res, url) {
   if (url.pathname.startsWith('/api/admin/')) {
     requireAdmin(req);
     if (at === 'POST /api/admin/logout') { sessions.delete(sid(req)); res.setHeader('Set-Cookie', cookie('', 0)); return [200, { ok: true }]; }
+    if (at === 'GET /api/admin/stock') return [200, { out: outOfStock() }];
+    if (at === 'POST /api/admin/stock') return [200, setStock(await body(req))];
     if (at === 'GET /api/admin/visits') return [200, visitReport()];
     if (at === 'GET /api/admin/orders') {
       const p = url.searchParams;

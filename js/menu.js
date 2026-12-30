@@ -101,12 +101,12 @@ window.SARKAR_BUILD = () => {
   const slug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '');
   const sections = window.SARKAR_MENU.map(s => ({ id: s.id, name: s.name, items: s.items.map(([name, type, single, full]) => {
     const id = s.id + '-' + slug(name);
-    const sizes = full == null ? [{ id, name, type, price: single, size: '' }]
-      : [{ id, name: name + ' (Single)', type, price: single, size: 'Single' }, { id: id + '-full', name: name + ' (Full)', type, price: full, size: 'Full' }];
+    const sizes = full == null ? [{ id, item: id, name, type, price: single, size: '' }]
+      : [{ id, item: id, name: name + ' (Single)', type, price: single, size: 'Single' }, { id: id + '-full', item: id, name: name + ' (Full)', type, price: full, size: 'Full' }];
     return { id, name, type, sizes };
   }) }));
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }), { lastDay, items } = window.SARKAR_OFFERS;
   const offers = lastDay && today > lastDay ? [] : items.map(([name, type, price, portion, photo]) =>
-    ({ id: 'offer-' + slug(name), name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price, portion, photo, offer: true }));
+    ({ id: 'offer-' + slug(name), item: 'offer-' + slug(name), name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price, portion, photo, offer: true }));
   return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers] };
 };

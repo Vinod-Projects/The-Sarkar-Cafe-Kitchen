@@ -29,7 +29,8 @@
   // One key per version of the order, so a retry on a bad connection cannot place it twice.
   let key; const newKey = () => { key = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-'); };
 
-  const controls = i => cart[i.id]
+  let out = new Set();   // dishes the cafe has marked out of stock
+  const controls = i => out.has(i.item) ? '<span class="out">Out of stock</span>' : cart[i.id]
     ? `<div class="qty" role="group" aria-label="${i.name} quantity"><button type="button" data-id="${i.id}" data-d="-1" aria-label="One less ${i.name}">−</button><b>${cart[i.id]}</b><button type="button" data-id="${i.id}" data-d="1" aria-label="One more ${i.name}">+</button></div>`
     : `<button type="button" class="btn btn--line add" data-id="${i.id}" data-d="1" aria-label="Add ${i.name}">Add</button>`;
 
@@ -82,7 +83,7 @@
   function render() {
     try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch { /* private mode */ }
     const s = summary(); newKey();
-    for (const i of byId.values()) $(`[data-ctl="${i.id}"]`).innerHTML = controls(i);
+    for (const i of byId.values()) { const c = $(`[data-ctl="${i.id}"]`); c.innerHTML = controls(i); c.closest('li').classList.toggle('is-out', out.has(i.item)); }
     $$('[data-count]').forEach(e => e.textContent = s.count);
     $('#cartbar').hidden = !s.count;
     document.body.classList.toggle('has-bar', s.count > 0);
@@ -90,7 +91,7 @@
     $('#empty').hidden = s.count > 0 || !$('#placed').hidden; $('#checkout').hidden = !s.count;
     $('#editing').hidden = !editing || !$('#placed').hidden; $('#editId').textContent = editing;
     $('#clear').hidden = !!editing; $('#place').textContent = editing ? 'Update order' : 'Place order';
-    $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}</span>${controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
+    $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}${out.has(l.item) ? '<br><span class="out">Out of stock</span>' : ''}</span>${out.has(l.item) ? `<button type="button" class="btn btn--line" data-id="${l.id}" data-d="-200" aria-label="Remove ${l.name}">Remove</button>` : controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
     $('#total').textContent = totalText(s); $('#priceNote').hidden = !s.unpriced;
     $('#formError').hidden = true;
     const short = C.freeDeliveryFrom - s.subtotal;
@@ -165,6 +166,8 @@
     if (f.day && !$('#forOffer').hidden) f.note = `Wanted on ${f.day.split('-').reverse().join('-')}. ${f.note}`.trim();
     if (btn.disabled) return;
     $('#waInstead').hidden = true;
+    const gone = s.lines.find(l => out.has(l.item));
+    if (gone) return fail(`Sorry, ${gone.name} is out of stock. Remove it from your cart to continue.`);
     if (f.mode === 'Delivery' && !s.unpriced && s.subtotal < C.minOrder)
       return fail(`The minimum for delivery is ${rs(C.minOrder)}. Add ${rs(C.minOrder - s.subtotal)} more, or choose takeaway.`);
     const changing = editing;
@@ -181,6 +184,7 @@
       cart = {}; render(); dlg.scrollTop = 0; $('#placedWa').focus();
     } catch (err) {
       if (err.status === 0 || err.status === 409 || err.status >= 500) { $('#waInstead').href = waLink(orderText({ ...s, mode: f.mode, items: s.lines, id: changing, edited: changing }, f)); $('#waInstead').hidden = false; }
+      if (err.status === 400) await loadStock();   // a dish may have just run out
       fail(err.message);
     }
     btn.disabled = false; btn.textContent = editing ? 'Update order' : 'Place order';
@@ -205,6 +209,17 @@
   mb.addEventListener('click', () => toggle(mb.getAttribute('aria-expanded') !== 'true'));
   $('#nav').addEventListener('click', () => toggle(false));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') toggle(false); });
+
+  /* ---------- out of stock ---------- */
+  async function loadStock() {
+    try {
+      const now = (await api('/stock')).out;
+      if (now.length === out.size && now.every(i => out.has(i))) return;
+      out = new Set(now); render();
+    } catch { /* offline: the server checks again when the order is placed */ }
+  }
+  loadStock(); setInterval(() => { if (!document.hidden) loadStock(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) loadStock(); });
 
   /* ---------- closed now? Orders are still taken, with a notice. Indian time, whatever the phone is set to. ---------- */
   const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`, pad = h => String(h).padStart(2, '0') + ':00';

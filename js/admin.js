@@ -60,10 +60,37 @@
       <table class="visits"><thead><tr><th scope="col">Day</th><th scope="col">Visitors</th><th scope="col">Page views</th><th scope="col">Orders</th></tr></thead><tbody>${v.days.map(row).join('')}</tbody></table>
       <p class="hint">A visitor is one browser on one phone or computer. Someone who comes back is counted once in each total. Devices that have signed in here are not counted. Cancelled orders are left out.</p>`;
   }
+  /* Menu tab: one switch per dish */
+  const { sections, offers } = window.SARKAR_BUILD();
+  const groups = [...(offers.length ? [{ name: 'New Year offers', items: offers.map(o => ({ id: o.item, name: o.title })) }] : []), ...sections];
+  $('#stockList').innerHTML = groups.map(g => `<section class="stock"><h2>${g.name}</h2>${g.items.map(i => `<label class="stock__row" data-name="${esc(i.name.toLowerCase())}"><span>${esc(i.name)}</span><b></b><input type="checkbox" role="switch" value="${i.id}" aria-label="${esc(i.name)} in stock" /></label>`).join('')}</section>`).join('');
+  function drawStock(out) {
+    let n = 0;
+    $$('#stockList input').forEach(c => { const off = out.includes(c.value); n += off; c.checked = !off; c.previousElementSibling.textContent = off ? 'Out of stock' : 'In stock'; c.parentElement.classList.toggle('is-out', off); });
+    $('#outCount').textContent = n ? `${n} ${n === 1 ? 'dish is' : 'dishes are'} out of stock` : 'Everything is in stock';
+  }
+  $('#stockList').addEventListener('change', async e => {
+    const c = e.target; c.disabled = true;
+    try { drawStock((await api('/admin/stock', 'POST', { item: c.value, out: !c.checked })).out); error(''); }
+    catch (err) { c.checked = !c.checked; error(err.message); if (err.status === 401) load(); }
+    c.disabled = false; c.focus();
+  });
+  $('#findDish').addEventListener('input', () => {
+    const words = $('#findDish').value.toLowerCase().split(/\s+/).filter(Boolean);
+    $$('.stock').forEach(s => { const rows = $$('.stock__row', s); rows.forEach(r => { r.hidden = !words.every(w => r.dataset.name.includes(w)); }); s.hidden = rows.every(r => r.hidden); });
+  });
+
   async function load() {
     clearTimeout(timer);
+    $('#stock').hidden = show !== 'menu';
     const visits = show === 'visits';
-    $('#visits').hidden = !visits; $('#tickets').hidden = visits;
+    $('#visits').hidden = !visits; $('#tickets').hidden = visits || show === 'menu';
+    if (show === 'menu') {
+      ['#dates', '#sum', '#none'].forEach(s => { $(s).hidden = true; });
+      try { const s = await api('/admin/stock'); if (show === 'menu') { drawStock(s.out); error(''); } }
+      catch (e) { if (e.status === 401) return signedIn(false); error(e.message); }
+      return;
+    }
     if (visits) {
       ['#dates', '#sum', '#none'].forEach(s => { $(s).hidden = true; });
       try { const v = await api('/admin/visits'); if (show !== 'visits') return; drawVisits(v); error(''); }
@@ -73,7 +100,7 @@
     const query = () => show === 'dates' ? `?from=${$('#from').value}&to=${$('#to').value}` : '', asked = query();
     try {
       const got = await api('/admin/orders' + asked);
-      if (asked !== query() || show === 'visits') return;
+      if (asked !== query() || show === 'visits' || show === 'menu') return;
       signedIn(true); try { localStorage.setItem('sarkar-staff', '1'); } catch { /* private mode */ } error('');
       // do not redraw under someone who is typing an amount or choosing a status
       if (!document.activeElement?.closest('#tickets input, #tickets select')) { orders = got; draw(); }
