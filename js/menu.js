@@ -118,3 +118,14 @@ window.SARKAR_BUILD = () => {
     ({ id: item, item, name: `${name}${portion ? `, ${portion}` : ''} (New Year offer)`, title: name, type, price: single, portion, photo, offer: true }));
   return { sections, offers, all: [...sections.flatMap(s => s.items.flatMap(i => i.sizes)), ...offers], rows: [...rows, ...offerRows] };
 };
+
+/* Checks a coupon code. Used by the checkout and again by server.js, so both always agree. */
+window.SARKAR_COUPON = (typed, subtotal) => {
+  const c = window.SARKAR.coupon, code = String(typed || '').trim().toUpperCase(), IST = { timeZone: 'Asia/Kolkata' };
+  if (!code) return { code: '', off: 0 };
+  if (!c?.code || code !== c.code) return { code: '', off: 0, error: 'That coupon code is not valid.' };
+  if (new Date().toLocaleDateString('en-CA', IST) > c.lastDay)
+    return { code: '', off: 0, error: `${code} ended on ${new Date(c.lastDay + 'T12:00:00+05:30').toLocaleDateString('en-IN', { ...IST, day: 'numeric', month: 'long' })}.` };
+  if (!(subtotal > c.above)) return { code: '', off: 0, error: `${code} works on orders above ₹${c.above}.` };
+  return { code, off: Math.round(subtotal * c.percent / 100) };
+};

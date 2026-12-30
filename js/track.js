@@ -18,7 +18,7 @@
       const state = off ? (s === 'cancelled' ? 'off' : 'past') : i < at || o.status === 'done' ? 'past' : i === at ? 'here' : 'next';
       return `<li class="${state}"${s === o.status ? ' aria-current="step"' : ''}><b>${stepName(s, o.mode)}</b>${o.times[s] ? `<span>${when(o.times[s])}</span>` : ''}</li>`;
     }).join('');
-    $('#items').innerHTML = o.items.map(l => `<li><span class="name">${l.qty} x ${esc(l.name)}</span><span class="price">${l.price == null ? '' : rs(l.price * l.qty)}</span></li>`).join('');
+    $('#items').innerHTML = o.items.map(l => `<li><span class="name">${l.qty} x ${esc(l.name)}</span><span class="price">${l.price == null ? '' : rs(l.price * l.qty)}</span></li>`).join('') + couponLine(o);
     $('#total').textContent = totalText(o);
     $('#ask').href = waLink(`Hello, I have a question about my order ${o.id}.`);
     pay(o); $('#order').hidden = false;

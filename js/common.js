@@ -5,6 +5,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const when = iso => new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const waLink = (text, to = C.whatsapp) => `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
 const totalText = o => o.total != null ? rs(o.total) : o.subtotal ? rs(o.subtotal) + ' + dishes to be priced' : 'To be confirmed';
+const couponLine = o => o.discount ? `<li><span class="name">Coupon ${esc(o.coupon)}</span><span class="price">−${rs(o.discount)}</span></li>` : '';
 const STEPS = ['received', 'confirmed', 'preparing', 'ready', 'done'];
 const stepName = (s, mode) => ({ received: 'Order received', confirmed: 'Confirmed', preparing: 'Being prepared',
   ready: mode === 'Delivery' ? 'Out for delivery' : 'Ready for pickup', done: mode === 'Delivery' ? 'Delivered' : 'Picked up', cancelled: 'Cancelled' })[s];
@@ -47,10 +48,10 @@ function pay(o, changed) {
   }
   $('#upi').hidden = !show; if (!show) return;
   $('#payDoor').hidden = !key; $('#payDoor').textContent = payName('later', o.mode) + ' instead'; $('#payDoor').onclick = choose('later', '#payNow');
-  const extra = o.total - o.subtotal, early = o.status === 'received';
+  const due = o.subtotal - (o.discount || 0), extra = o.total - due, early = o.status === 'received';
   $('#payNote').textContent = o.edited ? `You changed this order. If you already paid, send only the difference. Paid too much? Ask us on WhatsApp.${plus ? ' This does not include delivery.' : ''}`
     : plus ? 'This does not include delivery. We will tell you the delivery charge on WhatsApp.'
-    : !early && extra > 0 && o.subtotal > 0 ? `The total is now ${rs(o.total)}. If you already paid ${rs(o.subtotal)}, send only ${rs(extra)} more to the UPI ID below.`
+    : !early && extra > 0 && o.subtotal > 0 ? `The total is now ${rs(o.total)}. If you already paid ${rs(due)}, send only ${rs(extra)} more to the UPI ID below.`
     : 'Already paid? You do not need to pay again.';
   const link = `upi://pay?pa=${C.upiId}${C.upiName ? `&pn=${encodeURIComponent(C.upiName)}` : ''}&am=${o.total}&cu=INR&tn=${encodeURIComponent('Order ' + o.id)}`;
   if (link === payLink) return; payLink = link;

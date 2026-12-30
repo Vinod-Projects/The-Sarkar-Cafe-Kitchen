@@ -18,10 +18,12 @@
     for (const [id, q] of Object.entries(JSON.parse(localStorage.getItem(KEY)) || {}))
       if (byId.has(id) && Number.isInteger(q) && q > 0) cart[id] = q;
   } catch { /* no saved cart */ }
+  let coupon = '';   // the code the customer applied
   const summary = () => {
     const lines = [...byId.values()].filter(i => cart[i.id]).map(i => ({ ...i, qty: cart[i.id] }));
     const subtotal = lines.reduce((n, l) => n + (l.price || 0) * l.qty, 0), unpriced = lines.some(l => l.price == null);
-    return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, total: unpriced ? null : subtotal };
+    const c = window.SARKAR_COUPON(coupon, subtotal);
+    return { lines, count: lines.reduce((n, l) => n + l.qty, 0), subtotal, unpriced, coupon: c.code, discount: c.off, couponError: c.error, total: unpriced ? null : subtotal - c.off };
   };
   // Set while the customer changes an order they have placed: its ID. Kept over a page refresh, like the cart.
   const EDIT = 'sarkar-editing';
@@ -96,6 +98,9 @@
     $('#editing').hidden = !editing || !$('#placed').hidden; $('#editId').textContent = editing;
     $('#clear').hidden = !!editing; $('#place').textContent = editing ? 'Update order' : 'Place order';
     $('#lines').innerHTML = s.lines.map(l => `<li><span class="name">${l.name}${out.has(l.item) ? '<br><span class="out">Out of stock</span>' : ''}</span>${out.has(l.item) ? `<button type="button" class="btn btn--line" data-id="${l.id}" data-d="-200" aria-label="Remove ${l.name}">Remove</button>` : controls(l)}<span class="price">${l.price == null ? 'Ask' : rs(l.price * l.qty)}</span></li>`).join('');
+    $('#offLine').hidden = !s.discount; $('#offName').textContent = `Coupon ${s.coupon}, ${C.coupon?.percent}% off`; $('#off').textContent = '−' + rs(s.discount);
+    $('#coupon').readOnly = !!coupon; $('#applyCoupon').textContent = coupon ? 'Remove' : 'Apply';
+    couponNote(coupon ? s.couponError || `${s.coupon} applied. You save ${rs(s.discount)}.` : '', !!s.couponError);
     $('#total').textContent = totalText(s); $('#priceNote').hidden = !s.unpriced;
     $('#formError').hidden = true;
     const short = C.freeDeliveryFrom - s.subtotal;
@@ -104,6 +109,27 @@
     const pre = s.lines.some(l => l.offer);
     $('#forOffer').hidden = !pre; form.elements.day.required = pre;
   }
+  /* ---------- coupon ---------- */
+  function couponNote(m, bad) { const e = $('#couponNote'); e.textContent = m; e.hidden = !m; e.classList.toggle('error', !!bad); }
+  function applyCoupon() {
+    const typed = $('#coupon').value, c = window.SARKAR_COUPON(typed, summary().subtotal);
+    if (!typed.trim()) { couponNote('Enter the coupon code.', true); return false; }
+    if (c.error) { couponNote(c.error, true); return false; }
+    coupon = c.code; $('#coupon').value = c.code; render(); return true;
+  }
+  const setCoupon = code => { coupon = code || ''; $('#coupon').value = coupon; };
+  $('#applyCoupon').addEventListener('click', () => { if (coupon) { setCoupon(''); render(); $('#coupon').focus(); } else applyCoupon(); });
+  $('#coupon').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); if (!coupon) applyCoupon(); } });
+  const live = C.coupon?.code && !window.SARKAR_COUPON(C.coupon.code, Infinity).error;
+  $('#couponBox').hidden = !live;
+  if (live) {
+    const until = new Date(C.coupon.lastDay + 'T12:00:00+05:30').toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'Asia/Kolkata' });
+    $('#couponHint').textContent = `Use ${C.coupon.code} for ${C.coupon.percent}% off orders above ${rs(C.coupon.above)}, up to ${until}.`;
+    const text = `<span>New Year offer: ${C.coupon.percent}% off on orders above ${rs(C.coupon.above)}. Use code <b>${C.coupon.code}</b> at checkout. Valid up to ${until}.</span>`;
+    $('#ribbonText').innerHTML = text + text.replace('<span', '<span aria-hidden="true"').repeat(7);   // copies make the loop seamless
+    $('#ribbon').hidden = false;
+  }
+
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-d]');
     if (b) change(b.dataset.id, +b.dataset.d, b.closest('#cart, #offers, #list'));
@@ -127,17 +153,17 @@
       b.disabled = false;
       if (o && o.status !== 'received') return canEdit(false);
       if (o) form.elements.pay.value = o.pay;
-      cart = { ...was.cart }; setEditing(was.id); $('#placed').hidden = true; render();
+      cart = { ...was.cart }; setCoupon(was.coupon); setEditing(was.id); $('#placed').hidden = true; render();
     }
     toMenu();
   });
   const stopEdit = () => {   // back to the order placed screen, unless the page was refreshed since
-    setEditing(''); cart = {}; $('#placed').hidden = !last; render(); $('#cartTitle').textContent = last ? 'Order placed' : cartTitle();
+    setEditing(''); setCoupon(''); cart = {}; $('#placed').hidden = !last; render(); $('#cartTitle').textContent = last ? 'Order placed' : cartTitle();
   };
   $('#stopEdit').addEventListener('click', () => { stopEdit(); $('#closeCart').focus(); });
   if (editing) api('/orders/' + editing).then(o => {
     if (o.status !== 'received') return stopEdit();
-    form.elements.mode.value = o.mode; form.elements.pay.value = o.pay || 'now'; form.elements.time.value = o.pickup; setMode();
+    form.elements.mode.value = o.mode; form.elements.pay.value = o.pay || 'now'; form.elements.time.value = o.pickup; setCoupon(o.coupon); setMode(); render();
   }).catch(() => {});
   dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); });
   $('#clear').addEventListener('click', () => { cart = {}; render(); $('#closeCart').focus(); });
@@ -156,7 +182,7 @@
   const orderText = (o, f) => [
     `*${o.edited ? 'Updated ' + o.mode.toLowerCase() : o.mode} order${o.id ? ' ' + o.id : ''}*`, 'The Sarkar Cafe & Kitchen', '',
     ...o.items.map(l => `${l.qty} x ${l.name}: ${l.price == null ? 'price?' : rs(l.price * l.qty)}`), '',
-    `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(o.pay || f.pay, o.mode)}`,
+    ...(o.discount ? [`Coupon ${o.coupon}: −${rs(o.discount)}`] : []), `*Total: ${totalText(o)}*`, `Name: ${f.name}`, `Mobile: ${f.phone}`, `Payment: ${payName(o.pay || f.pay, o.mode)}`,
     ...(o.mode === 'Delivery' && C.freeDeliveryFrom ? [`Delivery: ${o.subtotal >= C.freeDeliveryFrom ? 'free' : 'charge to be confirmed'}`] : []),
     o.mode === 'Delivery' ? `Address: ${f.address}` : `Pickup time: ${f.time}`,
     ...(f.note ? [`Note: ${f.note}`] : []),
@@ -166,10 +192,12 @@
 
   form.addEventListener('submit', async e => {
     e.preventDefault();
+    if (!coupon && $('#coupon').value.trim() && !$('#couponBox').hidden && !applyCoupon()) return fail($('#couponNote').textContent + ' Correct the coupon code or clear it.');
     const s = summary(), f = Object.fromEntries([...new FormData(form)].map(([k, v]) => [k, v.trim()])), btn = $('#place');
     if (f.day && !$('#forOffer').hidden) f.note = `Wanted on ${f.day.split('-').reverse().join('-')}. ${f.note}`.trim();
     if (btn.disabled) return;
     $('#waInstead').hidden = true;
+    if (coupon && s.couponError) return fail(`${s.couponError} Add more dishes, or remove the code.`);
     const gone = s.lines.find(l => out.has(l.item));
     if (gone) return fail(`Sorry, ${gone.name} is out of stock. Remove it from your cart to continue.`);
     if (f.mode === 'Delivery' && !s.unpriced && s.subtotal < C.minOrder)
@@ -177,9 +205,9 @@
     const changing = editing;
     btn.disabled = true; btn.textContent = changing ? 'Updating your order' : 'Placing your order';
     try {
-      const sent = changing ? savedKeys()[changing] : key, o = await api(changing ? `/orders/${changing}/change` : '/orders', 'POST', { ...f, key: sent, items: s.lines.map(l => ({ id: l.id, qty: l.qty, price: l.price })) });
+      const sent = changing ? savedKeys()[changing] : key, o = await api(changing ? `/orders/${changing}/change` : '/orders', 'POST', { ...f, coupon: s.coupon, key: sent, items: s.lines.map(l => ({ id: l.id, qty: l.qty, price: l.price })) });
       saveOrder(o.id); saveKey(o.id, sent);
-      last = { id: o.id, cart: { ...cart } }; setEditing(''); canEdit(!!savedKeys()[o.id]);
+      last = { id: o.id, cart: { ...cart }, coupon }; setCoupon(''); setEditing(''); canEdit(!!savedKeys()[o.id]);
       $('#placedId').textContent = o.id;
       const placedWa = o => { $('#placedWa').href = waLink(orderText(o, f)); };
       placedWa(o);

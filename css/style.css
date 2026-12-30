@@ -176,3 +176,12 @@ select{min-height:44px;padding:8px 12px;border:1px solid rgba(220,178,90,.6);bor
 .stock__row{display:grid;grid-template-columns:1fr auto 52px;gap:14px;align-items:center;min-height:62px;padding:8px 0;border-bottom:1px solid var(--rule);max-width:640px}.stock__row small{display:block;color:var(--soft);font-size:.95rem}.stock__row b{font-weight:500}#addDish{margin-top:16px}.stock__row.is-out b{color:var(--copper);font-weight:600}
 .stock__row input[type=checkbox]{appearance:none;width:52px;height:30px;min-height:0;margin:0;padding:0;border:1px solid var(--soft);border-radius:15px;background:var(--deep);cursor:pointer;position:relative}.stock__row input::after{content:'';position:absolute;top:4px;left:4px;width:20px;height:20px;border-radius:50%;background:var(--soft);transition:transform .15s}
 .stock__row input:checked{background:var(--gold);border-color:var(--gold)}.stock__row input:checked::after{background:var(--deep);transform:translateX(22px)}
+
+/* New Year ribbon: moves right to left, rests while pointed at */
+.ribbon{overflow:hidden;background:#0b7350;color:#fff;border-bottom:1px solid var(--gold-hi);font-weight:600}
+.ribbon__track{display:flex;width:max-content;animation:ribbon 80s linear infinite}.ribbon:hover .ribbon__track{animation-play-state:paused}
+.ribbon span{flex:none;padding:9px 36px;white-space:nowrap}.ribbon b{color:var(--deep);background:var(--gold-hi);border-radius:3px;padding:2px 8px}
+@keyframes ribbon{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.ribbon__track{width:auto}.ribbon span{flex:1;white-space:normal;text-align:center;padding:9px 20px}.ribbon span[aria-hidden]{display:none}}
+.coupon{display:grid;gap:5px}.coupon label{font-weight:500}.coupon__in{display:grid;grid-template-columns:1fr auto;gap:10px}.coupon input{text-transform:uppercase}.coupon .btn{min-height:46px}
+.coupon__note{font-weight:600}.coupon__note:not(.error){color:#6fe0b4}.offline{display:flex;justify-content:space-between;color:#6fe0b4;font-weight:600}.offline[hidden],.coupon[hidden]{display:none}

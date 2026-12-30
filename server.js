@@ -29,15 +29,17 @@ CREATE TABLE IF NOT EXISTS visits (day TEXT, visitor TEXT, page TEXT, views INTE
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'pay')) db.exec("ALTER TABLE orders ADD COLUMN pay TEXT NOT NULL DEFAULT ''");
 // edited: when the customer last changed the order, '' = never
 if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'edited')) db.exec("ALTER TABLE orders ADD COLUMN edited TEXT NOT NULL DEFAULT ''");
+// subtotal is before the coupon; total = subtotal - discount until the admin sets the final amount
+if (!db.prepare('PRAGMA table_info(orders)').all().some(c => c.name === 'coupon')) db.exec("ALTER TABLE orders ADD COLUMN coupon TEXT NOT NULL DEFAULT ''; ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0");
 const q = {
-  add: db.prepare('INSERT INTO orders (id,client_key,created,mode,status,times,items,subtotal,total,name,phone,address,pickup,note,pay) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
+  add: db.prepare('INSERT INTO orders (id,client_key,created,mode,status,times,items,subtotal,total,name,phone,address,pickup,note,pay,coupon,discount) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
   get: db.prepare('SELECT * FROM orders WHERE id=?'),
   byKey: db.prepare('SELECT * FROM orders WHERE client_key=?'),
   active: db.prepare("SELECT * FROM orders WHERE status NOT IN ('done','cancelled') ORDER BY created"),
   between: db.prepare('SELECT * FROM orders WHERE created>=? AND created<? ORDER BY created DESC'),
   lastNo: db.prepare("SELECT MAX(CAST(substr(id,10) AS INTEGER)) n FROM orders WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*'"),
   retire: db.prepare("UPDATE orders SET id=id||'_'||strftime('%Y',created,'+330 minutes') WHERE id GLOB ? AND id NOT GLOB 'TSK_*_*_*' AND created<?"),
-  change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, edited=? WHERE id=?'),
+  change: db.prepare('UPDATE orders SET mode=?, items=?, subtotal=?, total=?, name=?, phone=?, address=?, pickup=?, note=?, pay=?, coupon=?, discount=?, edited=? WHERE id=?'),
   edits: db.prepare('SELECT item, section, name, type, single, full, added, removed FROM menu_edits ORDER BY rowid'),
   saveDish: db.prepare(`INSERT INTO menu_edits VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT (item) DO UPDATE SET
     name=excluded.name, type=excluded.type, single=excluded.single, full=excluded.full, removed=excluded.removed, changed=excluded.changed`),
@@ -69,7 +71,7 @@ function newId(now) {
 }
 
 /* What a customer can see with the order ID: no name, phone or address. */
-const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay, edited: o.edited });
+const forCustomer = o => ({ id: o.id, created: o.created, mode: o.mode, status: o.status, times: JSON.parse(o.times), items: JSON.parse(o.items), subtotal: o.subtotal, total: o.total, pickup: o.pickup, pay: o.pay, edited: o.edited, coupon: o.coupon, discount: o.discount });
 const forAdmin = o => ({ ...forCustomer(o), name: o.name, phone: o.phone, address: o.address, note: o.note });
 
 const clock = h => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
@@ -131,8 +133,10 @@ function readOrder(b) {
   if (!/^[6-9]\d{9}$/.test(phone)) throw new Bad(400, 'Enter a 10-digit mobile number.');
   const subtotal = items.reduce((n, i) => n + (i.price || 0) * i.qty, 0), unpriced = items.some(i => i.price == null);
   if (delivery && !unpriced && subtotal < CONFIG.minOrder) throw new Bad(400, `The minimum for delivery is ₹${CONFIG.minOrder}.`);
-  return [JSON.stringify(items), subtotal, unpriced ? null : subtotal, text(b.name, 80, 'your name', true), phone,
-    delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : pickupTime(b.time), text(b.note, 300, 'your note'), pay];
+  const coupon = box.window.SARKAR_COUPON(text(b.coupon, 20, 'the coupon code'), subtotal);
+  if (coupon.error) throw new Bad(400, coupon.error);
+  return [JSON.stringify(items), subtotal, unpriced ? null : subtotal - coupon.off, text(b.name, 80, 'your name', true), phone,
+    delivery ? text(b.address, 400, 'your address', true) : '', delivery ? '' : pickupTime(b.time), text(b.note, 300, 'your note'), pay, coupon.code, coupon.off];
 }
 
 function createOrder(b) {

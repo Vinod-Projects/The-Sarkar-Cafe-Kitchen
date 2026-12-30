@@ -15,6 +15,7 @@
 <body>
   <a class="skip" href="#menu">Skip to the menu</a>
 
+  <div class="ribbon" id="ribbon" role="region" aria-label="New Year offer" hidden><div class="ribbon__track" id="ribbonText"></div></div>
   <header class="header" id="top">
     <div class="wrap header__in">
       <a class="logo" href="#top" aria-label="The Sarkar Cafe &amp; Kitchen, top of page">
@@ -175,6 +176,13 @@
     <p id="empty">Your cart is empty. Add a dish from the menu to start.</p>
     <form id="checkout" class="form">
       <ul class="lines" id="lines"></ul>
+      <div class="coupon" id="couponBox" hidden>
+        <label for="coupon">Coupon code (optional)</label>
+        <div class="coupon__in"><input id="coupon" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="couponHint couponNote" /><button class="btn btn--line" id="applyCoupon" type="button">Apply</button></div>
+        <p class="hint" id="couponHint"></p>
+        <p class="coupon__note" id="couponNote" role="status" hidden></p>
+      </div>
+      <p class="offline" id="offLine" hidden><span id="offName"></span><b id="off"></b></p>
       <p class="total"><span>Total</span><b id="total"></b></p>
       <p class="hint" id="priceNote">Dishes without a listed price are not in this total. We confirm them on WhatsApp.</p>
       <button class="btn btn--line" id="editItems" type="button">Do you want to add or modify any items?</button>

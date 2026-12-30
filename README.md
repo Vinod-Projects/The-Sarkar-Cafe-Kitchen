@@ -10,7 +10,7 @@ Menu, cart, WhatsApp ordering, order tracking and an admin panel. Needs Node.js 
 
 ## Change things
 
-- `js/config.js`: phone, WhatsApp, UPI ID, address, hours, delivery minimum. Empty values stay hidden.
+- `js/config.js`: the coupon code, phone, WhatsApp, UPI ID, address, hours, delivery minimum. Empty values stay hidden.
 - `js/menu.js`: dishes and prices. `null` means "price on request". New Year offers are at the bottom; set `lastDay` to end them automatically.
 
 Restart the server after editing either file, because it checks prices itself.
