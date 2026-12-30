@@ -185,3 +185,10 @@ select{min-height:44px;padding:8px 12px;border:1px solid rgba(220,178,90,.6);bor
 @media (prefers-reduced-motion:reduce){.ribbon__track{width:auto}.ribbon span{flex:1;white-space:normal;text-align:center;padding:9px 20px}.ribbon span[aria-hidden]{display:none}}
 .coupon{display:grid;gap:5px}.coupon label{font-weight:500}.coupon__in{display:grid;grid-template-columns:1fr auto;gap:10px}.coupon input{text-transform:uppercase}.coupon .btn{min-height:46px}
 .coupon__note{font-weight:600}.coupon__note:not(.error){color:#6fe0b4}.offline{display:flex;justify-content:space-between;color:#6fe0b4;font-weight:600}.offline[hidden],.coupon[hidden]{display:none}
+
+/* Install our app */
+.nav__app{display:none;padding:12px 0;border:0;background:none;color:var(--gold-hi);font:600 1em/1.6 var(--body);text-align:left;cursor:pointer}
+@media(max-width:1180px){.nav__app{display:block}}
+.install{width:min(420px,100% - 32px);padding:24px;border:1px solid var(--gold);border-radius:6px;background:var(--ground);color:var(--text)}.install::backdrop{background:rgba(10,1,2,.75)}
+.install h2{font-size:2.1rem}.install p{margin-top:10px}.install ol{margin:16px 0;padding-left:24px;display:grid;gap:10px}.install li::marker{color:var(--gold-hi);font-weight:700}.install .btn{width:100%;margin-top:18px}
+.offpage p{margin:16px 0 24px}

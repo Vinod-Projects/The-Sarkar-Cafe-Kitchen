@@ -277,8 +277,8 @@ async function api(req, res, url) {
 }
 
 /* Only these files are public. The database, .env and this file are not. */
-const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/track': 'track.html', '/admin': 'admin.html' };
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const PAGES = { '/': 'index.html', '/index.html': 'index.html', '/track': 'track.html', '/admin': 'admin.html', '/offline': 'offline.html', '/sw.js': 'sw.js', '/manifest.webmanifest': 'manifest.webmanifest' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
 function file(req, res, p) {
   const rel = Object.hasOwn(PAGES, p) ? PAGES[p] : /^\/(css|js|images)(\/[\w-]+)*\/[\w-]+(\.[\w-]+)*\.\w+$/.test(p) ? p.slice(1) : null;
   const type = rel && TYPES[path.extname(rel)];

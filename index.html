@@ -7,6 +7,8 @@
   <meta name="description" content="Biryani from ₹119, curries, fried rice, noodles and starters from The Sarkar Cafe &amp; Kitchen. Order on WhatsApp for delivery or takeaway, book a table, or plan a bulk order." />
   <meta name="theme-color" content="#2a0508" />
   <link rel="icon" type="image/png" href="images/favicon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/images/app-apple.png" /><meta name="apple-mobile-web-app-title" content="The Sarkar" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@500;600&family=Mukta:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -30,6 +32,7 @@
         <a href="/track">Track order</a>
         <a data-href="feedbackUrl" target="_blank" rel="noopener" hidden>Feedback</a>
         <a href="#contact">Contact</a>
+        <button class="nav__app" data-install type="button" hidden>Install our app</button>
       </nav>
       <button class="btn btn--line cart-btn" data-open-cart type="button">Cart <span data-count>0</span></button>
       <button class="btn btn--line menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="nav" aria-label="Site links">
@@ -48,6 +51,7 @@
           <div class="actions">
             <a class="btn btn--main" href="#menu">See the menu</a>
             <a class="btn btn--festive" href="#offers" data-offers>New Year offers</a>
+            <button class="btn btn--line" data-install type="button" hidden>Install our app</button>
           </div>
         </div>
         <div class="hero__banner"><img src="images/banner.webp" alt="Maroon banner with The Sarkar name, a crown and a crest of two lions in gold" width="568" height="536" fetchpriority="high" /></div>
@@ -215,11 +219,19 @@
       <button class="btn btn--text" id="clear" type="button">Empty the cart</button>
     </form>
   </dialog>
+  <dialog class="install" id="install" aria-labelledby="installTitle">
+    <h2 id="installTitle">Install our app</h2>
+    <p>It is free, takes a few seconds and needs no app store.</p>
+    <ol id="installSteps"></ol>
+    <p class="hint">Already installed? Open The Sarkar from your home screen.</p>
+    <button class="btn btn--main" id="closeInstall" type="button">Close</button>
+  </dialog>
   <p class="sr" id="live" role="status"></p>
 
   <script src="js/config.js?v=2"></script>
   <script src="js/menu.js?v=2"></script>
   <script src="js/common.js?v=2"></script>
   <script src="js/app.js?v=2"></script>
+  <script src="js/install.js"></script>
 </body>
 </html>

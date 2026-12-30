@@ -15,6 +15,11 @@ Menu, cart, WhatsApp ordering, order tracking and an admin panel. Needs Node.js 
 
 Restart the server after editing either file, because it checks prices itself.
 
+## The app
+
+**Install our app** on the main page adds the site to a phone's home screen, with no app store. It is the same site, so changes show at once.
+`manifest.webmanifest` holds its name and icons (`images/app-*.png`), `js/install.js` the button, and `sw.js` shows `offline.html` without internet.
+
 ## How orders work
 
 Placing an order saves it and gives the customer an ID such as `TSK_2912_001`: day, month, then that day's order number. They then send it on WhatsApp.
@@ -38,7 +43,7 @@ It runs on the same Hostinger server as Yuki Colours, as its own Docker project 
 
        ssh root@srv2242504.hstgr.cloud "mkdir -p /docker/thesarkar/site /docker/thesarkar/data && chown 1000:1000 /docker/thesarkar/data"
        scp deploy/docker-compose.yml root@srv2242504.hstgr.cloud:/docker/thesarkar/
-       scp -r index.html track.html admin.html server.js package.json css js images root@srv2242504.hstgr.cloud:/docker/thesarkar/site/
+       scp -r index.html track.html admin.html offline.html sw.js manifest.webmanifest server.js package.json css js images root@srv2242504.hstgr.cloud:/docker/thesarkar/site/
 
 3. On the server, create `/docker/thesarkar/.env` with one line, `ADMIN_PASSWORD=your-password` (at least 10 characters).
 4. Start it: `cd /docker/thesarkar && docker compose up -d`
